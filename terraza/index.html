@@ -1,1 +1,3093 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Render 3D Fotorrealista - Terraza 1295 × 290 cm</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #d9e6f7;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+            touch-action: none;
+        }
+        #canvas-container canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        .glass-panel {
+            background: rgba(24, 31, 44, 0.88);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+            color: #f1f5f9;
+        }
+        .custom-scroll::-webkit-scrollbar { width: 5px; }
+        .custom-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); border-radius: 8px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 8px; }
+        .custom-scroll::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.7); }
+        input[type="range"] {
+            accent-color: #f59e0b;
+            cursor: pointer;
+        }
+        .label-3d {
+            position: absolute;
+            transform: translate(-50%, -100%);
+            background: rgba(15, 23, 42, 0.85);
+            color: #f8fafc;
+            font-size: 10px;
+            font-weight: 600;
+            padding: 2px 6px;
+            border-radius: 6px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            pointer-events: none;
+            white-space: nowrap;
+            z-index: 15;
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    <div id="labels-overlay" class="pointer-events-none fixed inset-0 overflow-hidden z-10"></div>
 
+    <!-- Banner de notificaciones -->
+    <div id="toast-banner" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full glass-panel text-xs sm:text-sm font-medium text-white opacity-0 pointer-events-none transition-opacity duration-300 shadow-xl">
+        Listo
+    </div>
+
+    <!-- Cabecera superior izquierda: Título + Día/Noche + Controles nocturnos -->
+    <div class="fixed top-3 left-3 z-30 flex flex-col gap-2 max-w-[calc(100vw-110px)]">
+        <div class="glass-panel rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+                <div>
+                    <h1 class="text-xs sm:text-sm font-bold tracking-tight text-white leading-tight">Render 3D Fotorrealista • Terraza 1295 × 290 cm</h1>
+                    <p class="text-[10px] sm:text-[11px] text-slate-300 leading-tight">Inventario Real • Set Uleno • Maxandra • Personas</p>
+                </div>
+            </div>
+            <div class="flex items-center bg-slate-900/80 p-1 rounded-xl border border-slate-700/70">
+                <button id="btn-mode-day" onclick="setLightingMode('day')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-500 text-slate-950 shadow transition">☀️ Día</button>
+                <button id="btn-mode-night" onclick="setLightingMode('night')" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition">🌙 Noche</button>
+            </div>
+            <div class="flex items-center bg-slate-900/80 p-1 rounded-xl border border-slate-700/70">
+                <button id="btn-inter-edit" onclick="setInteractionMode('edit')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-sky-500 text-slate-950 shadow transition">🎯 Mover</button>
+                <button id="btn-inter-nav" onclick="setInteractionMode('navigate')" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition">🧭 Navegar</button>
+            </div>
+            <button onclick="copyShareableLink()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow transition flex items-center gap-1" title="Copiar enlace directo con tu configuración actual">🔗 Compartir Link</button>
+        </div>
+
+        <!-- Sliders exclusivos de Modo Noche -->
+        <div id="night-controls-panel" class="hidden glass-panel rounded-2xl px-3.5 py-2.5 flex flex-col gap-2 w-64 sm:w-72">
+            <div class="flex items-center justify-between gap-2">
+                <label for="slider-night-ambient" class="text-[11px] font-semibold text-slate-200 whitespace-nowrap">🌑 Luz Noche</label>
+                <input id="slider-night-ambient" type="range" min="0" max="100" value="18" oninput="updateNightAmbient(this.value)" class="w-full h-1.5 bg-slate-700 rounded-lg">
+                <span id="night-ambient-val" class="text-[11px] font-mono text-amber-300 w-9 text-right">18%</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+                <label for="slider-night-temp" class="text-[11px] font-semibold text-slate-200 whitespace-nowrap">🕯️ Temp. Luz</label>
+                <input id="slider-night-temp" type="range" min="1900" max="3000" step="50" value="2350" oninput="updateNightColorTemp(this.value)" class="w-full h-1.5 bg-slate-700 rounded-lg">
+                <span id="night-temp-val" class="text-[11px] font-mono text-amber-300 w-11 text-right">2350K</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Botón flotante para abrir/cerrar panel lateral -->
+    <button id="btn-toggle-sidebar" onclick="toggleSidebar()" class="fixed top-3 right-3 z-40 glass-panel hover:bg-slate-800 text-white text-xs font-semibold px-3 py-2.5 rounded-xl flex items-center gap-1.5 transition shadow-lg">
+        <span>🎛️</span>
+        <span id="toggle-sidebar-label">Panel</span>
+    </button>
+
+    <!-- Panel Lateral Derecho Colapsable (Acordeón) -->
+    <aside id="sidebar-panel" class="fixed top-14 right-3 z-30 w-[300px] sm:w-[325px] max-h-[calc(100vh-70px)] overflow-y-auto custom-scroll flex flex-col gap-2 pb-4 transition-all duration-200">
+        
+        <!-- Sección 1: Medidas y Mobiliario -->
+        <div class="glass-panel rounded-2xl overflow-hidden">
+            <button onclick="toggleAccordionSection('sec-measures')" class="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-white/5 transition">
+                <div class="flex items-center gap-2">
+                    <span id="arrow-sec-measures" class="text-[10px] text-slate-400">▸</span>
+                    <span class="text-xs font-bold text-white">📐 Medidas y Mobiliario (1:1)</span>
+                </div>
+                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Escala Real</span>
+            </button>
+            <div id="sec-measures" class="hidden px-3.5 pb-3 pt-1 text-[11px] text-slate-300 space-y-1 border-t border-white/10">
+                <p>• Largo total: <strong class="text-white">12,95 m</strong> | Fondo: <strong class="text-white">2,92 → 2,88 m</strong></p>
+                <p>• Canalón: <strong class="text-white">7 cm</strong> + Escalón: <strong class="text-white">32 × 18 cm</strong></p>
+                <p>• Peto central: <strong class="text-white">4,60 m</strong> | Barandilla: <strong class="text-white">75 cm</strong></p>
+                <p>• Muro izq: <strong class="text-white">2,10 m</strong> | Tramos der: <strong class="text-white">274 | 66 | 260 cm</strong></p>
+            </div>
+        </div>
+
+        <!-- Sección 2: Capas y Elementos -->
+        <div class="glass-panel rounded-2xl overflow-hidden">
+            <button onclick="toggleAccordionSection('sec-layers')" class="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-white/5 transition">
+                <div class="flex items-center gap-2">
+                    <span id="arrow-sec-layers" class="text-[10px] text-slate-400">▾</span>
+                    <span class="text-xs font-bold text-white">🗂️ Capas y Elementos</span>
+                </div>
+                <span class="text-[10px] text-slate-400">Botánica / Muebles</span>
+            </button>
+            <div id="sec-layers" class="px-3 pb-3 pt-1.5 space-y-2 border-t border-white/10">
+                <div id="layer-tree-container" class="space-y-1.5"></div>
+
+                <!-- Añadir Persona -->
+                <div class="pt-2 border-t border-white/10">
+                    <p class="text-[11px] font-semibold text-indigo-300 mb-1.5">+ Añadir Persona (apariencia única)</p>
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <button onclick="addPerson('man')" class="py-1.5 px-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/30 text-sky-200 text-[11px] font-semibold transition">👨 Hombre</button>
+                        <button onclick="addPerson('woman')" class="py-1.5 px-2 rounded-xl bg-pink-500/20 hover:bg-pink-500/35 border border-pink-400/30 text-pink-200 text-[11px] font-semibold transition">👩 Mujer</button>
+                        <button onclick="addPerson('child')" class="py-1.5 px-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/30 text-amber-200 text-[11px] font-semibold transition">🧒 Niño</button>
+                    </div>
+                </div>
+
+                <!-- Opciones visuales -->
+                <div class="pt-2 border-t border-white/10 space-y-1.5">
+                    <label class="flex items-center justify-between text-[11px] text-slate-200 cursor-pointer">
+                        <span>🏷️ Etiquetas y cotas en 3D</span>
+                        <input id="chk-labels" type="checkbox" onchange="toggleLabels(this.checked)" class="rounded accent-emerald-500">
+                    </label>
+                    <label class="flex items-center justify-between text-[11px] text-slate-200 cursor-pointer">
+                        <span>📐 Cuadrícula métrica (50×50 cm)</span>
+                        <input id="chk-grid" type="checkbox" onchange="toggleMetricGrid(this.checked)" class="rounded accent-emerald-500">
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sección 3: Elemento Seleccionado -->
+        <div class="glass-panel rounded-2xl overflow-hidden">
+            <button onclick="toggleAccordionSection('sec-selected')" class="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-white/5 transition">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span id="arrow-sec-selected" class="text-[10px] text-slate-400">▾</span>
+                    <span class="text-xs font-bold text-white whitespace-nowrap">🎯 Seleccionado</span>
+                </div>
+                <span id="selected-name" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-700/80 text-sky-300 truncate max-w-[145px]">Ninguno</span>
+            </button>
+            <div id="sec-selected" class="px-3.5 pb-3 pt-1.5 space-y-2 border-t border-white/10">
+                <p class="text-[11px] text-slate-300 leading-snug">Arrastra con el dedo o ratón cualquier mueble, planta, alfombra o persona (suéltala sobre un sillón o sofá para sentarla).</p>
+                
+                <div id="selected-metrics" class="hidden bg-amber-500/10 border border-amber-400/30 rounded-xl px-2.5 py-1.5 text-[11px] text-amber-200 space-y-0.5">
+                    <p id="metric-pos" class="font-mono">Posición X: 0 cm | Z: 0 cm</p>
+                    <p id="metric-clearance">Distancia a fachada: 0 cm</p>
+                </div>
+
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button onclick="rotateSelected(-15)" class="py-1.5 rounded-xl bg-slate-700/80 hover:bg-slate-600 text-white text-xs font-semibold transition">↺ -15°</button>
+                    <button onclick="rotateSelected(15)" class="py-1.5 rounded-xl bg-slate-700/80 hover:bg-slate-600 text-white text-xs font-semibold transition">↻ +15°</button>
+                    <button onclick="resetSelectedPosition()" class="py-1.5 rounded-xl bg-emerald-600/80 hover:bg-emerald-500 text-white text-xs font-semibold transition">Reset</button>
+                </div>
+
+                <div class="flex gap-1.5">
+                    <button onclick="duplicateSelected()" class="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition shadow">📑 Duplicar</button>
+                    <button id="btn-delete-selected" onclick="deleteSelected()" class="hidden py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition shadow">🗑️</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sección 4: Guardar y Compartir -->
+        <div class="glass-panel rounded-2xl overflow-hidden">
+            <button onclick="toggleAccordionSection('sec-share')" class="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-white/5 transition">
+                <div class="flex items-center gap-2">
+                    <span id="arrow-sec-share" class="text-[10px] text-slate-400">▸</span>
+                    <span class="text-xs font-bold text-white">💾 Guardar y Compartir</span>
+                </div>
+                <span id="presets-count-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-700 text-slate-300">0</span>
+            </button>
+            <div id="sec-share" class="hidden px-3.5 pb-3 pt-1.5 space-y-2 border-t border-white/10">
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button onclick="copyShareableLink()" class="py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition shadow">🔗 Copiar Link</button>
+                    <button onclick="shareViaWhatsApp()" class="py-2 px-2 rounded-xl bg-green-600 hover:bg-green-500 text-white text-[11px] font-bold transition shadow">📲 WhatsApp</button>
+                </div>
+
+                <div id="sandbox-share-warning" class="hidden bg-amber-500/15 border border-amber-400/40 rounded-xl p-2 text-[10px] text-amber-200 space-y-1.5 leading-snug">
+                    <p>⚠️ <strong>Modo "Código incrustado" detectado:</strong> Google Sites bloquea parámetros en enlaces de código pegado. En Google Sites usa <strong>Insertar → Con URL</strong> apuntando a tu web directa (Netlify / GitHub Pages), o indica aquí esa URL directa:</p>
+                    <div class="flex gap-1">
+                        <input id="input-direct-base-url" type="url" placeholder="https://tu-terraza.netlify.app" class="flex-1 min-w-0 px-2 py-1 rounded-lg bg-slate-900/90 border border-amber-400/40 text-[10px] text-white placeholder-slate-400 focus:outline-none">
+                        <button onclick="saveCustomDirectUrl()" class="px-2 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[10px]">Fijar</button>
+                    </div>
+                </div>
+
+                <div id="manual-copy-box" class="hidden space-y-1 bg-slate-900/80 p-2 rounded-xl border border-emerald-500/40">
+                    <p class="text-[10px] text-emerald-300 font-semibold">Copia este enlace directo:</p>
+                    <input id="input-generated-link" type="text" readonly onclick="this.select()" class="w-full px-2 py-1 rounded-lg bg-slate-800 border border-slate-600 text-[10px] text-white focus:outline-none">
+                </div>
+
+                <button onclick="togglePasteLinkBox()" class="w-full py-1 px-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-[10px] font-medium transition">📥 ¿Tienes un enlace o código para pegar manualmente?</button>
+
+                <div id="paste-link-box" class="hidden space-y-1.5 bg-slate-900/70 p-2 rounded-xl border border-slate-700">
+                    <input id="input-paste-link" type="text" placeholder="Pega aquí el enlace recibido..." onkeydown="if(event.key==='Enter') applyPastedLink()" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-[11px] text-white placeholder-slate-400 focus:outline-none focus:border-sky-400">
+                    <button onclick="applyPastedLink()" class="w-full py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-bold transition">Aplicar Diseño</button>
+                </div>
+
+                <div class="flex gap-1.5">
+                    <input id="preset-name-input" type="text" placeholder="Nombre propuesta..." class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-slate-900/80 border border-slate-700 text-[11px] text-white placeholder-slate-400 focus:outline-none focus:border-indigo-400">
+                    <button onclick="saveCurrentPreset()" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold transition">Guardar</button>
+                </div>
+
+                <div id="saved-presets-list" class="space-y-1 max-h-28 overflow-y-auto custom-scroll"></div>
+
+                <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-white/10">
+                    <button onclick="downloadConfigFile()" class="py-1.5 px-2 rounded-xl bg-slate-700/80 hover:bg-slate-600 text-slate-200 text-[11px] font-semibold transition">⬇️ Archivo .JSON</button>
+                    <button onclick="triggerImportFile()" class="py-1.5 px-2 rounded-xl bg-slate-700/80 hover:bg-slate-600 text-slate-200 text-[11px] font-semibold transition">⬆️ Cargar .JSON</button>
+                </div>
+                <input id="import-json-file" type="file" accept=".json" onchange="handleImportFile(event)" class="hidden">
+            </div>
+        </div>
+    </aside>
+
+    <script>
+        // =========================================================================
+        // 1. CONSTANTES ARQUITECTÓNICAS EXACTAS (PLANO ACOTADO 1295 × 292→288 CM)
+        // =========================================================================
+        const TOTAL_LENGTH = 12.95;
+        const DEPTH_LEFT = 2.92;
+        const DEPTH_RIGHT = 2.88;
+        const GUTTER_WIDTH = 0.07;
+        const STEP_WIDTH = 0.32;
+        const STEP_HEIGHT = 0.18;
+        const RAILING_HEIGHT = 0.75;
+        const PARAPET_HEIGHT = 0.85;
+        const FACADE_HEIGHT = 2.85;
+        const LEFT_WALL_LEN = 2.10;
+        const PARAPET_LEN = 4.60;
+        // Si alojas este HTML en GitHub Pages / Netlify / Cloudflare Pages y lo insertas en Google Sites
+        // mediante "Insertar -> Con URL", el enlace directo se detecta solo automáticamente.
+        // Solo rellena DIRECT_SHARE_URL si sigues pegando el código HTML crudo en Google Sites:
+        const DIRECT_SHARE_URL = '';
+        const PUBLIC_SITE_URL = 'https://sites.google.com/view/terraza-at25/full-page-embed';
+
+        function getOuterDepthAtX(x) {
+            const t = Math.max(0, Math.min(1, x / TOTAL_LENGTH));
+            return DEPTH_LEFT + (DEPTH_RIGHT - DEPTH_LEFT) * t;
+        }
+        function getFloorDepthAtX(x) {
+            return getOuterDepthAtX(x) - STEP_WIDTH;
+        }
+        function getStepStartAtX(x) {
+            return getFloorDepthAtX(x);
+        }
+
+        // =========================================================================
+        // 2. INICIALIZACIÓN THREE.JS, CÁMARA, LUCES Y TEXTURAS PROCEDURALES
+        // =========================================================================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xd9e6f7);
+
+        const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 80);
+        camera.position.set(6.5, 6.2, 8.8);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 0.94;
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.target.set(6.45, 0.45, 1.45);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.07;
+        controls.maxPolarAngle = Math.PI * 0.485;
+        controls.minDistance = 1.6;
+        controls.maxDistance = 24;
+        controls.update();
+
+        // Iluminación Global (Día / Noche)
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.46);
+        scene.add(ambientLight);
+
+        const hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x9c826b, 0.42);
+        scene.add(hemiLight);
+
+        const sunLight = new THREE.DirectionalLight(0xfff7ea, 0.96);
+        sunLight.position.set(11, 14, 9);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 2048;
+        sunLight.shadow.mapSize.height = 2048;
+        sunLight.shadow.camera.near = 1;
+        sunLight.shadow.camera.far = 35;
+        sunLight.shadow.camera.left = -10;
+        sunLight.shadow.camera.right = 10;
+        sunLight.shadow.camera.top = 10;
+        sunLight.shadow.camera.bottom = -10;
+        sunLight.shadow.bias = -0.0005;
+        scene.add(sunLight);
+
+        const fillLight = new THREE.DirectionalLight(0xdce8ff, 0.22);
+        fillLight.position.set(-6, 7, -5);
+        scene.add(fillLight);
+
+        // Textura de baldosa gres terracota
+        function createTerracottaTexture() {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 512;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#cf8358';
+            ctx.fillRect(0, 0, 512, 512);
+
+            const cols = 8;
+            const rows = 4;
+            const w = 512 / cols;
+            const h = 512 / rows;
+            for (let r = 0; r < rows; r++) {
+                for (let col = 0; col < cols; col++) {
+                    const shade = ((r * 7 + col * 13) % 11) - 5;
+                    ctx.fillStyle = `rgb(${207 + shade}, ${131 + Math.round(shade * 0.7)}, ${88 + Math.round(shade * 0.5)})`;
+                    ctx.fillRect(col * w + 2, r * h + 2, w - 4, h - 4);
+                }
+            }
+            ctx.strokeStyle = '#e2be9f';
+            ctx.lineWidth = 3;
+            for (let i = 0; i <= cols; i++) {
+                ctx.beginPath();
+                ctx.moveTo(i * w, 0);
+                ctx.lineTo(i * w, 512);
+                ctx.stroke();
+            }
+            for (let j = 0; j <= rows; j++) {
+                ctx.beginPath();
+                ctx.moveTo(0, j * h);
+                ctx.lineTo(512, j * h);
+                ctx.stroke();
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(11, 2.5);
+            return tex;
+        }
+
+        // Textura de madera de acacia oscura / teca
+        function createWoodTexture(baseHex = '#59361d', repeatScale = 1) {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 256;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = baseHex;
+            ctx.fillRect(0, 0, 256, 256);
+            for (let y = 0; y < 256; y += 3) {
+                const alpha = (Math.sin(y * 0.17) + 1) * 0.06;
+                ctx.fillStyle = y % 6 === 0 ? `rgba(25, 12, 4, ${alpha + 0.05})` : `rgba(210, 155, 105, ${alpha})`;
+                ctx.fillRect(0, y, 256, 2);
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(repeatScale, repeatScale);
+            return tex;
+        }
+
+        // Textura tejida para alfombra Sklum Maxandra
+        function createRugTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 256;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#ece6dc';
+            ctx.fillRect(0, 0, 256, 256);
+            ctx.fillStyle = '#dfd6c7';
+            for (let y = 0; y < 256; y += 8) {
+                for (let x = (y % 16 === 0 ? 0 : 4); x < 256; x += 8) {
+                    ctx.fillRect(x, y, 4, 4);
+                }
+            }
+            ctx.strokeStyle = '#d3c7b4';
+            ctx.lineWidth = 10;
+            ctx.strokeRect(8, 8, 240, 240);
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(3, 2);
+            return tex;
+        }
+
+        // =========================================================================
+        // 3. GRUPOS DE CAPAS Y VARIABLES GLOBALES DE ESTADO
+        // =========================================================================
+        const architectureGroup = new THREE.Group();
+        const plantsGroup = new THREE.Group();
+        const furnitureGroup = new THREE.Group();
+        const rugsGroup = new THREE.Group();
+        const peopleGroup = new THREE.Group();
+        const techGroup = new THREE.Group();
+        const nightLightsList = [];
+
+        scene.add(architectureGroup);
+        scene.add(rugsGroup);
+        scene.add(plantsGroup);
+        scene.add(furnitureGroup);
+        scene.add(peopleGroup);
+        scene.add(techGroup);
+
+        const draggableItems = [];
+        let selectedItem = null;
+        let selectionRing = null;
+        let isDragging = false;
+        let activePointerId = null;
+        let labelsVisible = false;
+        let metricGridHelper = null;
+
+        let currentLightingMode = 'day';
+        let currentInteractionMode = 'edit'; // 'edit' | 'navigate'
+        let nightAmbientPercent = 18;
+        let nightColorTempK = 2350;
+
+        const expandedCategories = {
+            plant: false,
+            furniture: false,
+            rug: false,
+            person: false,
+            tech: false
+        };
+
+        // =========================================================================
+        // 4. CONSTRUCCIÓN DE LA ARQUITECTURA EXACTA DE LA TERRAZA
+        // =========================================================================
+        function buildTerraceGeometry() {
+            const tileTex = createTerracottaTexture();
+            const floorMat = new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.78, metalness: 0.04 });
+            const wallMat = new THREE.MeshStandardMaterial({ color: 0xe6e2da, roughness: 0.88 });
+            const stoneMat = new THREE.MeshStandardMaterial({ color: 0xdedad2, roughness: 0.75 });
+            const metalBlackMat = new THREE.MeshStandardMaterial({ color: 0x1e2229, roughness: 0.42, metalness: 0.75 });
+            const glassMat = new THREE.MeshPhysicalMaterial({
+                color: 0xdbeafe,
+                transparent: true,
+                opacity: 0.34,
+                roughness: 0.1,
+                metalness: 0.1,
+                side: THREE.DoubleSide
+            });
+            const frameWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.45 });
+
+            // Suelo principal trapezoidal (1295 cm × 260→256 cm)
+            const floorShape = new THREE.Shape();
+            floorShape.moveTo(0, 0);
+            floorShape.lineTo(TOTAL_LENGTH, 0);
+            floorShape.lineTo(TOTAL_LENGTH, DEPTH_RIGHT - STEP_WIDTH);
+            floorShape.lineTo(0, DEPTH_LEFT - STEP_WIDTH);
+            floorShape.closePath();
+
+            const floorGeo = new THREE.ExtrudeGeometry(floorShape, { depth: 0.12, bevelEnabled: false });
+            floorGeo.rotateX(Math.PI / 2);
+            const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+            floorMesh.receiveShadow = true;
+            architectureGroup.add(floorMesh);
+
+            // Canalón de 7 cm junto al escalón
+            const gutterMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.65, metalness: 0.35 });
+            const gutterGeo = new THREE.BoxGeometry(TOTAL_LENGTH, 0.008, GUTTER_WIDTH);
+            const gutterMesh = new THREE.Mesh(gutterGeo, gutterMat);
+            gutterMesh.position.set(TOTAL_LENGTH / 2, 0.004, (DEPTH_LEFT + DEPTH_RIGHT) / 2 - STEP_WIDTH - GUTTER_WIDTH / 2);
+            gutterMesh.receiveShadow = true;
+            architectureGroup.add(gutterMesh);
+
+            // Escalón perimetral (32 cm ancho × 18 cm alto)
+            const stepShape = new THREE.Shape();
+            stepShape.moveTo(0, DEPTH_LEFT - STEP_WIDTH);
+            stepShape.lineTo(TOTAL_LENGTH, DEPTH_RIGHT - STEP_WIDTH);
+            stepShape.lineTo(TOTAL_LENGTH, DEPTH_RIGHT);
+            stepShape.lineTo(0, DEPTH_LEFT);
+            stepShape.closePath();
+
+            const stepGeo = new THREE.ExtrudeGeometry(stepShape, { depth: STEP_HEIGHT, bevelEnabled: false });
+            stepGeo.rotateX(Math.PI / 2);
+            const stepMesh = new THREE.Mesh(stepGeo, floorMat);
+            stepMesh.position.y = STEP_HEIGHT;
+            stepMesh.castShadow = true;
+            stepMesh.receiveShadow = true;
+            architectureGroup.add(stepMesh);
+
+            // Fachada trasera (1295 cm) con huecos reales transparentes:
+            // Izq -> Der: Muro 102 | Ventana 1 (105) | Muro 210 | Ventana 2 (105) | Muro 257 | Puerta 1 (105) | Muro 200 | Puerta 2 (105) | Muro 99
+            const wallThickness = 0.28;
+            const segments = [
+                { x: 0, w: 1.02, type: 'wall' },
+                { x: 1.02, w: 1.05, type: 'window' },
+                { x: 2.07, w: 2.10, type: 'wall' },
+                { x: 4.17, w: 1.05, type: 'window' },
+                { x: 5.22, w: 2.57, type: 'wall' },
+                { x: 7.79, w: 1.05, type: 'door' },
+                { x: 8.84, w: 2.00, type: 'wall' },
+                { x: 10.84, w: 1.05, type: 'door' },
+                { x: 11.89, w: 1.06, type: 'wall' }
+            ];
+
+            segments.forEach(seg => {
+                if (seg.type === 'wall') {
+                    const m = new THREE.Mesh(new THREE.BoxGeometry(seg.w, FACADE_HEIGHT, wallThickness), wallMat);
+                    m.position.set(seg.x + seg.w / 2, FACADE_HEIGHT / 2, -wallThickness / 2);
+                    m.castShadow = true;
+                    m.receiveShadow = true;
+                    architectureGroup.add(m);
+                } else if (seg.type === 'window') {
+                    const sillH = 0.95;
+                    const winH = 1.25;
+                    const topH = FACADE_HEIGHT - sillH - winH;
+
+                    const bottomWall = new THREE.Mesh(new THREE.BoxGeometry(seg.w, sillH, wallThickness), wallMat);
+                    bottomWall.position.set(seg.x + seg.w / 2, sillH / 2, -wallThickness / 2);
+                    bottomWall.castShadow = true;
+                    bottomWall.receiveShadow = true;
+                    architectureGroup.add(bottomWall);
+
+                    const topWall = new THREE.Mesh(new THREE.BoxGeometry(seg.w, topH, wallThickness), wallMat);
+                    topWall.position.set(seg.x + seg.w / 2, sillH + winH + topH / 2, -wallThickness / 2);
+                    topWall.castShadow = true;
+                    topWall.receiveShadow = true;
+                    architectureGroup.add(topWall);
+
+                    // Vierteaguas
+                    const sill = new THREE.Mesh(new THREE.BoxGeometry(seg.w + 0.06, 0.04, wallThickness + 0.05), stoneMat);
+                    sill.position.set(seg.x + seg.w / 2, sillH + 0.02, -wallThickness / 2 + 0.02);
+                    architectureGroup.add(sill);
+
+                    // Marco ventana 1 hoja + vidrio transparente
+                    const frameGroup = new THREE.Group();
+                    const fTop = new THREE.Mesh(new THREE.BoxGeometry(seg.w, 0.06, 0.07), frameWhiteMat);
+                    fTop.position.set(seg.x + seg.w / 2, sillH + winH - 0.03, -0.06);
+                    const fBot = new THREE.Mesh(new THREE.BoxGeometry(seg.w, 0.06, 0.07), frameWhiteMat);
+                    fBot.position.set(seg.x + seg.w / 2, sillH + 0.03, -0.06);
+                    const fL = new THREE.Mesh(new THREE.BoxGeometry(0.06, winH, 0.07), frameWhiteMat);
+                    fL.position.set(seg.x + 0.03, sillH + winH / 2, -0.06);
+                    const fR = new THREE.Mesh(new THREE.BoxGeometry(0.06, winH, 0.07), frameWhiteMat);
+                    fR.position.set(seg.x + seg.w - 0.03, sillH + winH / 2, -0.06);
+                    const glass = new THREE.Mesh(new THREE.PlaneGeometry(seg.w - 0.1, winH - 0.1), glassMat);
+                    glass.position.set(seg.x + seg.w / 2, sillH + winH / 2, -0.06);
+                    frameGroup.add(fTop, fBot, fL, fR, glass);
+                    architectureGroup.add(frameGroup);
+                } else if (seg.type === 'door') {
+                    const doorH = 2.20;
+                    const topH = FACADE_HEIGHT - doorH;
+                    const topWall = new THREE.Mesh(new THREE.BoxGeometry(seg.w, topH, wallThickness), wallMat);
+                    topWall.position.set(seg.x + seg.w / 2, doorH + topH / 2, -wallThickness / 2);
+                    topWall.castShadow = true;
+                    topWall.receiveShadow = true;
+                    architectureGroup.add(topWall);
+
+                    // Umbral terracota en suelo
+                    const threshold = new THREE.Mesh(new THREE.BoxGeometry(seg.w + 0.04, 0.03, 0.14), floorMat);
+                    threshold.position.set(seg.x + seg.w / 2, 0.015, 0.05);
+                    architectureGroup.add(threshold);
+
+                    // Puerta doble hoja transparente de arriba abajo
+                    const fTop = new THREE.Mesh(new THREE.BoxGeometry(seg.w, 0.06, 0.07), frameWhiteMat);
+                    fTop.position.set(seg.x + seg.w / 2, doorH - 0.03, -0.06);
+                    const fL = new THREE.Mesh(new THREE.BoxGeometry(0.055, doorH, 0.07), frameWhiteMat);
+                    fL.position.set(seg.x + 0.027, doorH / 2, -0.06);
+                    const fR = new THREE.Mesh(new THREE.BoxGeometry(0.055, doorH, 0.07), frameWhiteMat);
+                    fR.position.set(seg.x + seg.w - 0.027, doorH / 2, -0.06);
+                    const fMid = new THREE.Mesh(new THREE.BoxGeometry(0.06, doorH, 0.07), frameWhiteMat);
+                    fMid.position.set(seg.x + seg.w / 2, doorH / 2, -0.06);
+                    const glass = new THREE.Mesh(new THREE.PlaneGeometry(seg.w - 0.08, doorH - 0.06), glassMat);
+                    glass.position.set(seg.x + seg.w / 2, doorH / 2, -0.06);
+                    architectureGroup.add(fTop, fL, fR, fMid, glass);
+                }
+            });
+
+            // Pilastras en relieve entre Puerta 1 y Puerta 2 + 2 enchufes blancos exteriores
+            [9.35, 10.35].forEach(px => {
+                const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.14, FACADE_HEIGHT, 0.035), wallMat);
+                pilaster.position.set(px, FACADE_HEIGHT / 2, 0.017);
+                pilaster.castShadow = true;
+                pilaster.receiveShadow = true;
+                architectureGroup.add(pilaster);
+            });
+            [7.48, 10.55].forEach(ox => {
+                const outlet = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.085, 0.03), frameWhiteMat);
+                outlet.position.set(ox, 0.35, 0.015);
+                architectureGroup.add(outlet);
+            });
+
+            // Muro lateral izquierdo (alto completo) + avance frontal izquierdo de 2,10 m
+            const leftSideWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, FACADE_HEIGHT, DEPTH_LEFT + wallThickness), wallMat);
+            leftSideWall.position.set(-0.12, FACADE_HEIGHT / 2, (DEPTH_LEFT - wallThickness) / 2);
+            leftSideWall.castShadow = true;
+            leftSideWall.receiveShadow = true;
+            architectureGroup.add(leftSideWall);
+
+            const leftFrontHighWall = new THREE.Mesh(new THREE.BoxGeometry(LEFT_WALL_LEN, FACADE_HEIGHT, 0.24), wallMat);
+            leftFrontHighWall.position.set(LEFT_WALL_LEN / 2, FACADE_HEIGHT / 2, DEPTH_LEFT + 0.12);
+            leftFrontHighWall.castShadow = true;
+            leftFrontHighWall.receiveShadow = true;
+            architectureGroup.add(leftFrontHighWall);
+
+            // Peto central de 460 cm (X = 2.10 a 6.70) con dos pilares y bolas de piedra
+            const parapetStart = LEFT_WALL_LEN;
+            const parapetEnd = parapetStart + PARAPET_LEN;
+            const zParapetStart = getOuterDepthAtX(parapetStart);
+            const zParapetEnd = getOuterDepthAtX(parapetEnd);
+            const parapetAngle = Math.atan2(zParapetEnd - zParapetStart, PARAPET_LEN);
+
+            const parapetGroup = new THREE.Group();
+            parapetGroup.position.set((parapetStart + parapetEnd) / 2, 0, (zParapetStart + zParapetEnd) / 2 + 0.11);
+            parapetGroup.rotation.y = -parapetAngle;
+
+            const parapetWall = new THREE.Mesh(new THREE.BoxGeometry(PARAPET_LEN, PARAPET_HEIGHT, 0.22), wallMat);
+            parapetWall.position.y = PARAPET_HEIGHT / 2;
+            parapetWall.castShadow = true;
+            parapetWall.receiveShadow = true;
+            parapetGroup.add(parapetWall);
+
+            const parapetCap = new THREE.Mesh(new THREE.BoxGeometry(PARAPET_LEN + 0.04, 0.05, 0.26), stoneMat);
+            parapetCap.position.y = PARAPET_HEIGHT + 0.025;
+            parapetGroup.add(parapetCap);
+
+            [-PARAPET_LEN / 2 + 0.16, PARAPET_LEN / 2 - 0.16].forEach(px => {
+                const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.32, PARAPET_HEIGHT + 0.16, 0.32), wallMat);
+                pillar.position.set(px, (PARAPET_HEIGHT + 0.16) / 2, 0);
+                pillar.castShadow = true;
+                parapetGroup.add(pillar);
+
+                const pCap = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.05, 0.36), stoneMat);
+                pCap.position.set(px, PARAPET_HEIGHT + 0.185, 0);
+                parapetGroup.add(pCap);
+
+                const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.14, 24, 18), stoneMat);
+                sphere.position.set(px, PARAPET_HEIGHT + 0.34, 0);
+                sphere.castShadow = true;
+                parapetGroup.add(sphere);
+            });
+            architectureGroup.add(parapetGroup);
+
+            // Barandilla metálica frontal derecha (tramos exactos: 260 cm | pilar | 66 cm | pilar | 274 cm -> total 6.25 m hasta 12.95)
+            function buildRailingSegment(x1, z1, x2, z2, baseY) {
+                const len = Math.hypot(x2 - x1, z2 - z1);
+                const ang = Math.atan2(z2 - z1, x2 - x1);
+                const rg = new THREE.Group();
+                rg.position.set((x1 + x2) / 2, baseY, (z1 + z2) / 2);
+                rg.rotation.y = -ang;
+
+                const topRail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.04, 0.04), metalBlackMat);
+                topRail.position.y = RAILING_HEIGHT;
+                topRail.castShadow = true;
+                const botRail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.03, 0.035), metalBlackMat);
+                botRail.position.y = 0.08;
+                rg.add(topRail, botRail);
+
+                const barCount = Math.max(2, Math.floor(len / 0.12));
+                for (let i = 0; i <= barCount; i++) {
+                    const bx = -len / 2 + (len * i) / barCount;
+                    const isEnd = i === 0 || i === barCount;
+                    const bar = new THREE.Mesh(
+                        new THREE.BoxGeometry(isEnd ? 0.035 : 0.016, RAILING_HEIGHT, isEnd ? 0.035 : 0.016),
+                        metalBlackMat
+                    );
+                    bar.position.set(bx, RAILING_HEIGHT / 2, 0);
+                    bar.castShadow = true;
+                    rg.add(bar);
+                }
+                architectureGroup.add(rg);
+            }
+
+            const rStart = parapetEnd; // 6.70
+            const rSeg1End = 9.30;     // 260 cm
+            const rSeg2End = 9.96;     // 66 cm
+            const rSeg3End = TOTAL_LENGTH; // 299 cm hasta borde
+
+            buildRailingSegment(rStart, getOuterDepthAtX(rStart) - 0.03, rSeg1End, getOuterDepthAtX(rSeg1End) - 0.03, STEP_HEIGHT);
+            buildRailingSegment(rSeg1End, getOuterDepthAtX(rSeg1End) - 0.03, rSeg2End, getOuterDepthAtX(rSeg2End) - 0.03, STEP_HEIGHT);
+            buildRailingSegment(rSeg2End, getOuterDepthAtX(rSeg2End) - 0.03, rSeg3End, getOuterDepthAtX(rSeg3End) - 0.03, STEP_HEIGHT);
+
+            // Valla metálica lateral derecha (separación con vecino, de fachada a borde exterior)
+            buildRailingSegment(TOTAL_LENGTH - 0.02, 0.02, TOTAL_LENGTH - 0.02, DEPTH_RIGHT - STEP_WIDTH, 0);
+            buildRailingSegment(TOTAL_LENGTH - 0.02, DEPTH_RIGHT - STEP_WIDTH, TOTAL_LENGTH - 0.02, DEPTH_RIGHT - 0.03, STEP_HEIGHT);
+
+            // Anillo azul de selección en suelo
+            const ringGeo = new THREE.RingGeometry(0.42, 0.48, 48);
+            ringGeo.rotateX(-Math.PI / 2);
+            const ringMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+            selectionRing = new THREE.Mesh(ringGeo, ringMat);
+            selectionRing.visible = false;
+            scene.add(selectionRing);
+        }
+
+        // =========================================================================
+        // 5. INVENTARIO BOTÁNICO REAL (PLANTAS Y JARDINERAS)
+        // =========================================================================
+        function createPlanterBox(name, w, h, d, foliageColor, flowerColor, defaultPos, defaultRot = 0, trellisH = 0) {
+            const group = new THREE.Group();
+            group.userData = {
+                name,
+                halfW: w / 2,
+                halfD: d / 2,
+                defaultPos: defaultPos.clone(),
+                defaultRot,
+                category: 'plant'
+            };
+
+            const potMat = new THREE.MeshStandardMaterial({ color: 0x2a323d, roughness: 0.65 });
+            const soilMat = new THREE.MeshStandardMaterial({ color: 0x3d2817, roughness: 0.95 });
+            const leafMat = new THREE.MeshStandardMaterial({ color: foliageColor, roughness: 0.72 });
+
+            const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), potMat);
+            box.position.y = h / 2;
+            box.castShadow = true;
+            box.receiveShadow = true;
+            group.add(box);
+
+            const soil = new THREE.Mesh(new THREE.BoxGeometry(w - 0.04, 0.03, d - 0.04), soilMat);
+            soil.position.y = h - 0.01;
+            group.add(soil);
+
+            const puffs = Math.max(4, Math.round(w * 7));
+            for (let i = 0; i < puffs; i++) {
+                const px = -w * 0.36 + (w * 0.72 * i) / (puffs - 1);
+                const pz = ((i % 2 === 0 ? 1 : -1) * d * 0.14);
+                const r = 0.14 + (i % 3) * 0.025;
+                const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 12), leafMat);
+                puff.position.set(px, h + r * 0.65, pz);
+                puff.castShadow = true;
+                group.add(puff);
+
+                if (flowerColor && i % 2 === 0) {
+                    const fl = new THREE.Mesh(
+                        new THREE.SphereGeometry(0.035, 8, 8),
+                        new THREE.MeshStandardMaterial({ color: flowerColor, roughness: 0.5 })
+                    );
+                    fl.position.set(px + 0.04, h + r * 1.15, pz + 0.04);
+                    group.add(fl);
+                }
+            }
+
+            if (trellisH > 0) {
+                const woodMat = new THREE.MeshStandardMaterial({ map: createWoodTexture('#6b4226', 1.2), roughness: 0.72 });
+                const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.035, trellisH, 0.035), woodMat);
+                frameL.position.set(-w / 2 + 0.03, trellisH / 2, -d / 2 + 0.03);
+                const frameR = new THREE.Mesh(new THREE.BoxGeometry(0.035, trellisH, 0.035), woodMat);
+                frameR.position.set(w / 2 - 0.03, trellisH / 2, -d / 2 + 0.03);
+                const frameTop = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, 0.04), woodMat);
+                frameTop.position.set(0, trellisH, -d / 2 + 0.03);
+                group.add(frameL, frameR, frameTop);
+
+                const rows = 5;
+                for (let r = 1; r <= rows; r++) {
+                    const bar = new THREE.Mesh(new THREE.BoxGeometry(w - 0.06, 0.018, 0.018), woodMat);
+                    bar.position.set(0, h + ((trellisH - h) * r) / (rows + 1), -d / 2 + 0.03);
+                    group.add(bar);
+                }
+                const cols = 5;
+                for (let c = 1; c < cols; c++) {
+                    const vbar = new THREE.Mesh(new THREE.BoxGeometry(0.018, trellisH - h, 0.018), woodMat);
+                    vbar.position.set(-w / 2 + (w * c) / cols, h + (trellisH - h) / 2, -d / 2 + 0.03);
+                    group.add(vbar);
+                }
+                // Follaje trepador en celosía
+                for (let r = 0; r < 4; r++) {
+                    for (let c = 0; c < 4; c++) {
+                        const cl = new THREE.Mesh(new THREE.SphereGeometry(0.11 + ((r + c) % 2) * 0.02, 12, 10), leafMat);
+                        cl.position.set(
+                            -w * 0.34 + (w * 0.68 * c) / 3,
+                            h + 0.18 + ((trellisH - h - 0.25) * r) / 3,
+                            -d / 2 + 0.07
+                        );
+                        cl.castShadow = true;
+                        group.add(cl);
+                    }
+                }
+            }
+
+            group.position.copy(defaultPos);
+            group.rotation.y = defaultRot;
+            plantsGroup.add(group);
+            draggableItems.push(group);
+            return group;
+        }
+
+        function createPottedTree(name, potR, potH, trunkH, crownColor, fruitOrFlowerColor, defaultPos, isTallTree = true, potHex = 0x9ca3af) {
+            const group = new THREE.Group();
+            group.userData = {
+                name,
+                halfW: potR,
+                halfD: potR,
+                defaultPos: defaultPos.clone(),
+                defaultRot: 0,
+                category: 'plant'
+            };
+
+            const potMat = new THREE.MeshStandardMaterial({ color: potHex, roughness: 0.68 });
+            const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4c35, roughness: 0.85 });
+            const leafMat = new THREE.MeshStandardMaterial({ color: crownColor, roughness: 0.72 });
+
+            const pot = new THREE.Mesh(new THREE.CylinderGeometry(potR, potR * 0.82, potH, 20), potMat);
+            pot.position.y = potH / 2;
+            pot.castShadow = true;
+            pot.receiveShadow = true;
+            group.add(pot);
+
+            if (isTallTree) {
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.048, trunkH, 10), trunkMat);
+                trunk.position.y = potH + trunkH / 2;
+                trunk.castShadow = true;
+                group.add(trunk);
+
+                const baseCrownY = potH + trunkH;
+                const offsets = [
+                    [0, 0.18, 0, 0.26],
+                    [0.15, 0.1, 0.1, 0.2],
+                    [-0.15, 0.12, -0.08, 0.2],
+                    [0.06, 0.3, -0.1, 0.19],
+                    [-0.08, 0.05, 0.14, 0.18]
+                ];
+                offsets.forEach(([ox, oy, oz, r]) => {
+                    const s = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 12), leafMat);
+                    s.position.set(ox, baseCrownY + oy, oz);
+                    s.castShadow = true;
+                    group.add(s);
+                });
+
+                if (fruitOrFlowerColor) {
+                    const accentMat = new THREE.MeshStandardMaterial({ color: fruitOrFlowerColor, roughness: 0.45 });
+                    for (let i = 0; i < 6; i++) {
+                        const ang = (i * Math.PI * 2) / 6;
+                        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), accentMat);
+                        dot.position.set(Math.cos(ang) * 0.22, baseCrownY + 0.08 + (i % 2) * 0.12, Math.sin(ang) * 0.22);
+                        group.add(dot);
+                    }
+                }
+            } else {
+                const offsets = [
+                    [0, potH + 0.14, 0, 0.18],
+                    [0.11, potH + 0.1, 0.07, 0.14],
+                    [-0.1, potH + 0.11, -0.06, 0.14]
+                ];
+                offsets.forEach(([ox, oy, oz, r]) => {
+                    const s = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), leafMat);
+                    s.position.set(ox, oy, oz);
+                    s.castShadow = true;
+                    group.add(s);
+                });
+            }
+
+            group.position.copy(defaultPos);
+            plantsGroup.add(group);
+            draggableItems.push(group);
+            return group;
+        }
+
+        function createJasmineWallTrellis(defaultPos) {
+            const group = new THREE.Group();
+            const W = 0.90;
+            const H = 1.85;
+            const D = 0.26;
+            group.userData = {
+                name: 'Celosía + Jasminum officinale + Guirnalda',
+                halfW: W / 2,
+                halfD: D / 2,
+                defaultPos: defaultPos.clone(),
+                defaultRot: 0,
+                category: 'plant'
+            };
+
+            const potMat = new THREE.MeshStandardMaterial({ color: 0x27303f, roughness: 0.65 });
+            const woodMat = new THREE.MeshStandardMaterial({ map: createWoodTexture('#6b4226', 1.2), roughness: 0.72 });
+            const leafMat = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.68 });
+            const flowerMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+
+            const pot = new THREE.Mesh(new THREE.BoxGeometry(W, 0.30, D), potMat);
+            pot.position.y = 0.15;
+            pot.castShadow = true;
+            group.add(pot);
+
+            const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.035, H, 0.035), woodMat);
+            frameL.position.set(-W / 2 + 0.03, H / 2, -D / 2 + 0.03);
+            const frameR = new THREE.Mesh(new THREE.BoxGeometry(0.035, H, 0.035), woodMat);
+            frameR.position.set(W / 2 - 0.03, H / 2, -D / 2 + 0.03);
+            group.add(frameL, frameR);
+
+            for (let r = 1; r <= 6; r++) {
+                const bar = new THREE.Mesh(new THREE.BoxGeometry(W - 0.06, 0.018, 0.018), woodMat);
+                bar.position.set(0, 0.3 + ((H - 0.3) * r) / 7, -D / 2 + 0.03);
+                group.add(bar);
+            }
+            for (let c = 1; c < 5; c++) {
+                const vbar = new THREE.Mesh(new THREE.BoxGeometry(0.018, H - 0.3, 0.018), woodMat);
+                vbar.position.set(-W / 2 + (W * c) / 5, 0.3 + (H - 0.3) / 2, -D / 2 + 0.03);
+                group.add(vbar);
+            }
+
+            // Guirnalda cálida en la celosía
+            const bulbMat = new THREE.MeshStandardMaterial({
+                color: 0xffe4bd,
+                emissive: 0xffb347,
+                emissiveIntensity: 0.35,
+                roughness: 0.25
+            });
+            for (let i = 0; i < 8; i++) {
+                const bx = -W * 0.35 + (W * 0.7 * i) / 7;
+                const by = 0.65 + (i % 3) * 0.35;
+                const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), leafMat);
+                leaf.position.set(bx, by, -D / 2 + 0.07);
+                group.add(leaf);
+
+                const fl = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), flowerMat);
+                fl.position.set(bx + 0.05, by + 0.05, -D / 2 + 0.14);
+                group.add(fl);
+
+                const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), bulbMat);
+                bulb.position.set(bx, by - 0.04, -D / 2 + 0.15);
+                group.add(bulb);
+            }
+
+            const stringLight = new THREE.PointLight(0xffb85c, 0.0, 4.8, 1.8);
+            stringLight.position.set(0, 1.25, 0.25);
+            group.add(stringLight);
+            nightLightsList.push({ light: stringLight, bulbMat, baseIntensity: 1.45 });
+
+            group.position.copy(defaultPos);
+            plantsGroup.add(group);
+            draggableItems.push(group);
+            return group;
+        }
+
+        function buildPlants() {
+            // 0..6: 7 Jardineras simétricas 3-1-3 en escalón (80×39×34 cm)
+            const stepBoxConfigs = [
+                { name: 'Jardinera Escalón 1 (Abelia)', x: 2.65, leaf: 0x4d7c4f, fl: 0xfce7f3 },
+                { name: 'Jardinera Escalón 2 (Nandina)', x: 3.55, leaf: 0x3b6e4c, fl: 0xef4444 },
+                { name: 'Jardinera Escalón 3 (Eleagnus)', x: 4.45, leaf: 0x6b8e78, fl: null },
+                { name: 'Jardinera Central (Árbol de Jade)', x: 5.55, leaf: 0x558b57, fl: null },
+                { name: 'Jardinera Escalón 4 (Abelia)', x: 7.25, leaf: 0x5c8d5e, fl: 0xffffff },
+                { name: 'Jardinera Escalón 5 (Nandina Roja)', x: 8.15, leaf: 0xb9382c, fl: null },
+                { name: 'Jardinera Escalón 6 (Eleagnus)', x: 9.05, leaf: 0x6b8e78, fl: null }
+            ];
+            stepBoxConfigs.forEach(cfg => {
+                const z = getStepStartAtX(cfg.x) + STEP_WIDTH / 2;
+                createPlanterBox(cfg.name, 0.80, 0.34, 0.39, cfg.leaf, cfg.fl, new THREE.Vector3(cfg.x, STEP_HEIGHT, z));
+            });
+
+            // 7..8: 2 Jardineras 100cm + Celosía + Trachelospermum jasminoides (apoyadas en el suelo junto a la valla del vecino)
+            createPlanterBox('Jardinera 100cm + Celosía (Falso Jazmín 1)', 1.00, 0.34, 0.34, 0x3d7a47, 0xffffff, new THREE.Vector3(12.68, 0, 2.02), -Math.PI / 2, 1.65);
+            createPlanterBox('Jardinera 100cm + Celosía (Falso Jazmín 2)', 1.00, 0.34, 0.34, 0x3d7a47, 0xffffff, new THREE.Vector3(12.68, 0, 0.98), -Math.PI / 2, 1.65);
+
+            // 9..13: Árboles de porte alto en maceta
+            createPottedTree('Ficus benjamina (190 cm)', 0.24, 0.44, 1.05, 0x2e6f36, null, new THREE.Vector3(12.70, 0, 0.45), true, 0x9ca3af);
+            createPottedTree('Madroño 1 (Arbutus unedo)', 0.22, 0.40, 0.90, 0x2d6a3e, 0xdc2626, new THREE.Vector3(8.55, 0, 0.42), true, 0x9ca3af);
+            createPottedTree('Madroño 2 (Arbutus unedo)', 0.22, 0.40, 0.90, 0x2d6a3e, 0xdc2626, new THREE.Vector3(9.45, 0, 0.42), true, 0x475569);
+            createPottedTree('Árbol de Júpiter Muskogee (Morado)', 0.22, 0.40, 0.95, 0x3d7a47, 0xc084fc, new THREE.Vector3(5.65, 0, 0.45), true, 0x9ca3af);
+            createPottedTree('Árbol de Júpiter (Lagerstroemia Rojo)', 0.22, 0.40, 0.95, 0xb91c1c, 0xf9a8d4, new THREE.Vector3(4.90, 0, 0.45), true, 0x9ca3af);
+
+            // 14..15: Celosía con Jasminum officinale + Ficus elastica
+            createJasmineWallTrellis(new THREE.Vector3(0.96, 0, 2.72)).rotation.y = Math.PI;
+            createPottedTree('Ficus elastica (Árbol del Caucho)', 0.24, 0.42, 0.72, 0x1e4d2b, null, new THREE.Vector3(1.61, 0, 2.65), true, 0x334155);
+
+            // 16..18: 3 Cítricos (Limonero, Mandarino, Naranjo)
+            createPottedTree('Limonero en maceta terracota', 0.19, 0.34, 0.65, 0x3f7d32, 0xfacc15, new THREE.Vector3(2.41, 0, 0.21), true, 0xc25e2e);
+            createPottedTree('Mandarino en maceta terracota', 0.19, 0.34, 0.65, 0x3f7d32, 0xf97316, new THREE.Vector3(1.77, 0, 0.31), true, 0xc25e2e);
+            createPottedTree('Naranjo en maceta terracota', 0.19, 0.34, 0.65, 0x3f7d32, 0xea580c, new THREE.Vector3(1.04, 0, 0.27), true, 0xc25e2e);
+
+            // 19..21: 3 Acer palmatum (Arce japonés)
+            createPottedTree('Acer palmatum 1 (Arce Japonés)', 0.18, 0.32, 0.55, 0x991b1b, null, new THREE.Vector3(0.15, 0, 0.41), true, 0x334155);
+            createPottedTree('Acer palmatum 2 (Arce Japonés)', 0.18, 0.32, 0.55, 0xb45309, null, new THREE.Vector3(0.15, 0, 0.75), true, 0x334155);
+            createPottedTree('Acer palmatum 3 (Arce Japonés)', 0.18, 0.32, 0.55, 0xb91c1c, null, new THREE.Vector3(0.14, 0, 1.05), true, 0x334155);
+
+            // 22..25: 4 Bonsáis
+            createPottedTree('Bonsái 1 (Olivo)', 0.14, 0.18, 0.34, 0x4d7c4f, null, new THREE.Vector3(0.67, 0, 0.77), true, 0x3b4859);
+            createPottedTree('Bonsái 2 (Ficus)', 0.14, 0.18, 0.34, 0x2e6f36, null, new THREE.Vector3(1.06, 0, 0.74), true, 0x3b4859);
+            createPottedTree('Bonsái 3 (Juniperus)', 0.14, 0.18, 0.34, 0x3b7a57, null, new THREE.Vector3(0.67, 0, 1.04), true, 0x3b4859);
+            createPottedTree('Bonsái 4 (Carmona)', 0.14, 0.18, 0.34, 0x356839, null, new THREE.Vector3(1.03, 0, 1.00), true, 0x3b4859);
+
+            // 26..32: 7 Plantas medianas/pequeñas del peto
+            const petoPlants = [
+                { name: 'Salvia microphylla', x: 6.45, z: 2.38, c: 0x4d7c4f },
+                { name: 'Rosmarinus officinalis (Romero)', x: 4.20, z: 0.16, c: 0x3f6e4c },
+                { name: 'Lavandula angustifolia', x: 3.52, z: 0.16, c: 0x6b7aa1 },
+                { name: 'Gaura lindheimeri', x: 5.15, z: 2.38, c: 0x5c8d5e },
+                { name: 'Westringia fruticosa', x: 4.55, z: 2.38, c: 0x73937e },
+                { name: 'Hebe speciosa (Verónica)', x: 3.95, z: 2.38, c: 0x2e6f36 },
+                { name: 'Cineraria maritima', x: 3.35, z: 2.38, c: 0x9ca3af }
+            ];
+            petoPlants.forEach(p => {
+                createPottedTree(p.name, 0.15, 0.24, 0, p.c, null, new THREE.Vector3(p.x, 0, p.z), false, 0x334155);
+            });
+        }
+
+        // =========================================================================
+        // 6. MOBILIARIO SKLUM ULENO REALISTA, LIBERIAN, NÄMMARÖ, ALFOMBRA Y DAIKIN
+        // =========================================================================
+        function buildUlenoFrame(group, W, D, woodMat, legCount = 4) {
+            const legW = 0.055;
+            const legH = 0.63;
+            const railThick = 0.045;
+            const bandH = 0.13;
+            const cornerR = 0.14;
+
+            // Patas delanteras
+            [-W / 2 + legW / 2, W / 2 - legW / 2].forEach(lx => {
+                const fLeg = new THREE.Mesh(new THREE.BoxGeometry(legW, legH, legW), woodMat);
+                fLeg.position.set(lx, legH / 2, D / 2 - legW / 2);
+                fLeg.castShadow = true;
+                group.add(fLeg);
+            });
+
+            // Patas traseras (2 en sillón, 3 en sofá de 3 plazas)
+            const backLegsX = legCount === 6
+                ? [-W / 2 + cornerR, 0, W / 2 - cornerR]
+                : [-W / 2 + cornerR, W / 2 - cornerR];
+            backLegsX.forEach(bx => {
+                const bLeg = new THREE.Mesh(new THREE.BoxGeometry(legW, legH, legW), woodMat);
+                bLeg.position.set(bx, legH / 2, -D / 2 + legW / 2);
+                bLeg.castShadow = true;
+                group.add(bLeg);
+            });
+
+            // Banda maciza envolvente en U (superior a Y=0.565 y inferior a Y=0.195) con esquinas traseras curvas
+            function createUBand(yCenter) {
+                const bandGroup = new THREE.Group();
+                const straightSideLen = D - cornerR;
+                const straightBackLen = W - cornerR * 2;
+
+                // Brazo izquierdo
+                const leftSide = new THREE.Mesh(new THREE.BoxGeometry(railThick, bandH, straightSideLen), woodMat);
+                leftSide.position.set(-W / 2 + railThick / 2, yCenter, cornerR / 2);
+                leftSide.castShadow = true;
+
+                // Brazo derecho
+                const rightSide = new THREE.Mesh(new THREE.BoxGeometry(railThick, bandH, straightSideLen), woodMat);
+                rightSide.position.set(W / 2 - railThick / 2, yCenter, cornerR / 2);
+                rightSide.castShadow = true;
+
+                // Respaldo trasero recto
+                const backSide = new THREE.Mesh(new THREE.BoxGeometry(straightBackLen, bandH, railThick), woodMat);
+                backSide.position.set(0, yCenter, -D / 2 + railThick / 2);
+                backSide.castShadow = true;
+
+                // Esquinas traseras redondeadas
+                const arcGeo = new THREE.CylinderGeometry(cornerR, cornerR, bandH, 16, 1, true, Math.PI, Math.PI / 2);
+                const leftCorner = new THREE.Mesh(arcGeo, woodMat);
+                leftCorner.position.set(-W / 2 + cornerR, yCenter, -D / 2 + cornerR);
+                leftCorner.castShadow = true;
+
+                const arcGeoR = new THREE.CylinderGeometry(cornerR, cornerR, bandH, 16, 1, true, Math.PI / 2, Math.PI / 2);
+                const rightCorner = new THREE.Mesh(arcGeoR, woodMat);
+                rightCorner.position.set(W / 2 - cornerR, yCenter, -D / 2 + cornerR);
+                rightCorner.castShadow = true;
+
+                bandGroup.add(leftSide, rightSide, backSide, leftCorner, rightCorner);
+                return bandGroup;
+            }
+
+            group.add(createUBand(0.565)); // Banda superior envolvente
+            group.add(createUBand(0.195)); // Banda inferior envolvente
+
+            // Travesaño frontal inferior
+            const frontRail = new THREE.Mesh(new THREE.BoxGeometry(W - legW * 2, 0.08, railThick), woodMat);
+            frontRail.position.set(0, 0.18, D / 2 - legW / 2);
+            frontRail.castShadow = true;
+            group.add(frontRail);
+        }
+
+        function createUlenoSofa(defaultPos, defaultRot = Math.PI) {
+            const group = new THREE.Group();
+            const W = 2.10;
+            const D = 0.76;
+            group.userData = {
+                name: 'Sofá Jardín 3 Plazas Uleno (210×76×78)',
+                halfW: W / 2,
+                halfD: D / 2,
+                defaultPos: defaultPos.clone(),
+                defaultRot,
+                category: 'furniture',
+                seatSlots: [
+                    { x: -0.66, y: 0.43, z: 0.06 },
+                    { x: 0.0, y: 0.43, z: 0.06 },
+                    { x: 0.66, y: 0.43, z: 0.06 }
+                ]
+            };
+
+            const woodMat = new THREE.MeshStandardMaterial({ map: createWoodTexture('#59361d', 1.4), roughness: 0.65 });
+            const cushionMat = new THREE.MeshStandardMaterial({ color: 0xe6e1d6, roughness: 0.88 });
+            const seamMat = new THREE.MeshStandardMaterial({ color: 0xd1c9ba, roughness: 0.9 });
+
+            buildUlenoFrame(group, W, D, woodMat, 6);
+
+            // 3 Cojines de asiento + 3 de respaldo con costura intermedia
+            const seatW = (W - 0.14) / 3;
+            [-seatW, 0, seatW].forEach(cx => {
+                const seat = new THREE.Mesh(new THREE.BoxGeometry(seatW - 0.015, 0.19, D - 0.12), cushionMat);
+                seat.position.set(cx, 0.33, 0.02);
+                seat.castShadow = true;
+                seat.receiveShadow = true;
+                group.add(seat);
+
+                const seam = new THREE.Mesh(new THREE.BoxGeometry(seatW - 0.01, 0.012, D - 0.115), seamMat);
+                seam.position.set(cx, 0.31, 0.02);
+                group.add(seam);
+
+                const back = new THREE.Mesh(new THREE.BoxGeometry(seatW - 0.02, 0.36, 0.16), cushionMat);
+                back.position.set(cx, 0.59, -D / 2 + 0.14);
+                back.rotation.x = -0.08;
+                back.castShadow = true;
+                group.add(back);
+            });
+
+            group.position.copy(defaultPos);
+            group.rotation.y = defaultRot;
+            furnitureGroup.add(group);
+            draggableItems.push(group);
+            return group;
+        }
+
+        function createUlenoArmchair(name, defaultPos, defaultRot = 0) {
+            const group = new THREE.Group();
+            const W = 0.74;
+            const D = 0.76;
+            group.userData = {
+                name,
+                halfW: W / 2,
+                halfD: D / 2,
+                defaultPos: defaultPos.clone(),
+                defaultRot,
+                category: 'furniture',
+                seatSlots: [{ x: 0, y: 0.43, z: 0.06 }]
+            };
+
+            const woodMat = new THREE.MeshStandardMaterial({ map: createWoodTexture('#59361d', 1.2), roughness: 0.65 });
+            const cushionMat = new THREE.MeshStandardMaterial({ color: 0xe6e1d6, roughness: 0.88 });
+            const seamMat = new THREE.MeshStandardMaterial({ color: 0xd1c9ba, roughness: 0.9 });
+
+            buildUlenoFrame(group, W, D, woodMat, 4);
+
+            const seatW = W - 0.13;
+            const seat = new THREE.Mesh(new THREE.BoxGeometry(seatW, 0.19, D - 0.12), cushionMat);
+            seat.position.set(0, 0.33, 0.02);
+            seat.castShadow = true;
+            seat.receiveShadow = true;
+            group.add(seat);
+
+            const seam = new THREE.Mesh(new THREE.BoxGeometry(seatW + 0.005, 0.012, D - 0.115), seamMat);
+            seam.position.set(0, 0.31, 0.02);
+            group.add(seam);
+
+            const back = new THREE.Mesh(new THREE.BoxGeometry(seatW - 0.01, 0.36, 0.16), cushionMat);
+            back.position.set(0, 0.59, -D / 2 + 0.14);
+            back.rotation.x = -0.08;
+            back.castShadow = true;
+            group.add(back);
+
+            group.position.copy(defaultPos);
+            group.rotation.y = defaultRot;
+            furnitureGroup.add(group);
+            draggableItems.push(group);
+            return group;
+        }
+
+        function createUlenoCoffeeTable(defaultPos) {
+            const group = new THREE.Group();
+            const R = 0.46;
+            const H = 0.38;
+            group.userData = {
+                name: 'Mesa de Centro Uleno (Ø92×38 cm)',
+                halfW: R,
+                halfD: R,
+                defaultPos: defaultPos.clone(),
+                defaultRot: 0,
+                category: 'furniture'
+            };
+
+            const woodMat = new THREE.MeshStandardMaterial({ map: createWoodTexture('#5e3a1f', 1.5), roughness: 0.62 });
+            const top = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.035, 32), woodMat);
+            top.position.y = H - 0.0175;
+            top.castShadow = true;
+            top.receiveShadow = true;
+            group.add(top);
+
+            for (let i = 0; i < 4; i++) {
+                const ang = (i * Math.PI) / 2 + Math.PI / 4;
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.018, H - 0.02, 12), woodMat);
+                leg.position.set(Math.cos(ang) * (R * 0.62), (H - 0.02) / 2, Math.sin(ang) * (R * 0.62));
+                leg.castShadow = true;
+                group.add(leg);
+            }
+
+            group.position.copy(defaultPos);
+            furnitureGroup.add(group);
+            draggableItems.push(group);
+            return group;
+        }
+
+        function createLiberianLamp(name, height, radius, defaultPos) {
+            const group = new THREE.Group();
+            group.userData = {
+                name,
+                halfW: radius,
+                halfD: radius,
+                defaultPos: defaultPos.clone(),
+                defaultRot: 0,
+                category: 'furniture'
+            };
+
+            const bambooMat = new THREE.MeshStandardMaterial({ color: 0x9c7248, roughness: 0.68 });
+            const topR = radius * 0.58;
+
+            // Aros inferior y superior
+            const botRing = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.012, 8, 24), bambooMat);
+            botRing.rotation.x = Math.PI / 2;
+            botRing.position.y = 0.015;
+            const topRing = new THREE.Mesh(new THREE.TorusGeometry(topR, 0.012, 8, 24), bambooMat);
+            topRing.rotation.x = Math.PI / 2;
+            topRing.position.y = height;
+            group.add(botRing, topRing);
+
+            // 22 varillas verticales caladas de bambú
+            const ribCount = 22;
+            for (let i = 0; i < ribCount; i++) {
+                const ang = (i * Math.PI * 2) / ribCount;
+                const x1 = Math.cos(ang) * radius;
+                const z1 = Math.sin(ang) * radius;
+                const x2 = Math.cos(ang) * topR;
+                const z2 = Math.sin(ang) * topR;
+                const len = Math.hypot(x2 - x1, height, z2 - z1);
+                const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0055, len, 6), bambooMat);
+                rib.position.set((x1 + x2) / 2, height / 2, (z1 + z2) / 2);
+                rib.lookAt(x2, height, z2);
+                rib.rotateX(Math.PI / 2);
+                rib.castShadow = true;
+                group.add(rib);
+            }
+
+            // Asa superior arqueada
+            const handle = new THREE.Mesh(new THREE.TorusGeometry(topR * 0.72, 0.008, 8, 16, Math.PI), bambooMat);
+            handle.position.y = height;
+            group.add(handle);
+
+            // Núcleo solar cálido interior
+            const bulbMat = new THREE.MeshStandardMaterial({
+                color: 0xffe4bd,
+                emissive: 0xffb347,
+                emissiveIntensity: 0.4,
+                roughness: 0.2
+            });
+            const core = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, height * 0.34, 12), bulbMat);
+            core.position.y = height * 0.52;
+            group.add(core);
+
+            const pLight = new THREE.PointLight(0xffb85c, 0.0, 4.2, 1.8);
+            pLight.position.set(0, height * 0.55, 0);
+            group.add(pLight);
+            nightLightsList.push({ light: pLight, bulbMat, baseIntensity: 1.55 });
+
+            group.position.copy(defaultPos);
+            furnitureGroup.add(group);
+            draggableItems.push(group);
+            return group;
+        }
+
+        function createNammaroBoxScreen(name, defaultPos, defaultRot = Math.PI / 2, isClone = false) {
+            const group = new THREE.Group();
+            const W = 0.80;
+            const D = 0.68;
+            const boxH = 0.45;
+            const totalH = 1.40;
+            group.userData = {
+                name,
+                halfW: W / 2,
+                halfD: D / 2,
+                defaultPos: defaultPos.clone(),
+                defaultRot,
+                category: 'furniture',
+                isClone,
+                baseName: 'IKEA NÄMMARÖ Caja+Pantalla (80×68×140)',
+                seatSlots: [{ x: 0, y: boxH + 0.01, z: 0.08 }]
+            };
+
+            const woodMat = new THREE.MeshStandardMaterial({ map: createWoodTexture('#7a4b2a', 1.3), roughness: 0.68 });
+
+            // Arcón banco inferior (80×68×45 cm)
+            const chest = new THREE.Mesh(new THREE.BoxGeometry(W, boxH, D), woodMat);
+            chest.position.y = boxH / 2;
+            chest.castShadow = true;
+            chest.receiveShadow = true;
+            group.add(chest);
+
+            // Pantalla trasera de listones horizontales (hasta 140 cm)
+            const postL = new THREE.Mesh(new THREE.BoxGeometry(0.04, totalH, 0.04), woodMat);
+            postL.position.set(-W / 2 + 0.02, totalH / 2, -D / 2 + 0.02);
+            const postR = new THREE.Mesh(new THREE.BoxGeometry(0.04, totalH, 0.04), woodMat);
+            postR.position.set(W / 2 - 0.02, totalH / 2, -D / 2 + 0.02);
+            group.add(postL, postR);
+
+            const slatCount = 11;
+            for (let i = 0; i < slatCount; i++) {
+                const sy = boxH + 0.06 + ((totalH - boxH - 0.08) * i) / (slatCount - 1);
+                const slat = new THREE.Mesh(new THREE.BoxGeometry(W - 0.04, 0.055, 0.02), woodMat);
+                slat.position.set(0, sy, -D / 2 + 0.02);
+                slat.castShadow = true;
+                group.add(slat);
+            }
+
+            group.position.copy(defaultPos);
+            group.rotation.y = defaultRot;
+            furnitureGroup.add(group);
+            draggableItems.push(group);
+            return group;
+        }
+
+        function createMaxandraRug(defaultPos) {
+            const group = new THREE.Group();
+            const W = 3.00;
+            const D = 2.00;
+            group.userData = {
+                name: 'Alfombra Sklum Maxandra (300×200 cm)',
+                halfW: W / 2,
+                halfD: D / 2,
+                defaultPos: defaultPos.clone(),
+                defaultRot: 0,
+                category: 'rug',
+                isRug: true
+            };
+
+            const rugMat = new THREE.MeshStandardMaterial({ map: createRugTexture(), roughness: 0.92 });
+            const rugMesh = new THREE.Mesh(new THREE.BoxGeometry(W, 0.014, D), rugMat);
+            rugMesh.position.y = 0.007;
+            rugMesh.receiveShadow = true;
+            group.add(rugMesh);
+
+            group.position.copy(defaultPos);
+            rugsGroup.add(group);
+            draggableItems.push(group);
+            return group;
+        }
+
+        function createDaikinAerotermia(defaultPos) {
+            const group = new THREE.Group();
+            const W = 1.33;
+            const D = 0.60;
+            const H = 1.22;
+            group.userData = {
+                name: 'Aerotermia Daikin EPSK08AV3 (133×60×122)',
+                halfW: W / 2,
+                halfD: D / 2,
+                defaultPos: defaultPos.clone(),
+                defaultRot: 0,
+                category: 'tech'
+            };
+
+            const bodyMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.45, metalness: 0.25 });
+            const grilleMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6 });
+            const footMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.8 });
+
+            const body = new THREE.Mesh(new THREE.BoxGeometry(W, H - 0.08, D), bodyMat);
+            body.position.y = (H - 0.08) / 2 + 0.08;
+            body.castShadow = true;
+            body.receiveShadow = true;
+            group.add(body);
+
+            const grille = new THREE.Mesh(new THREE.BoxGeometry(W - 0.14, H - 0.24, 0.02), grilleMat);
+            grille.position.set(0, (H - 0.08) / 2 + 0.08, D / 2 + 0.005);
+            group.add(grille);
+
+            [-W / 2 + 0.14, W / 2 - 0.14].forEach(fx => {
+                const foot = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.08, D + 0.06), footMat);
+                foot.position.set(fx, 0.04, 0);
+                group.add(foot);
+            });
+
+            group.position.copy(defaultPos);
+            techGroup.add(group);
+            draggableItems.push(group);
+            return group;
+        }
+
+        function buildFurniture() {
+            // 33: Alfombra Maxandra (300×200 cm)
+            createMaxandraRug(new THREE.Vector3(9.45, 0, 1.55));
+            // 34: Sofá 3 plazas Uleno (210×76×78 cm)
+            createUlenoSofa(new THREE.Vector3(9.45, 0, 2.02), Math.PI);
+            // 35..36: 2 Sillones Uleno
+            createUlenoArmchair('Sillón Uleno Izquierdo', new THREE.Vector3(7.90, 0, 1.55), Math.PI / 2);
+            createUlenoArmchair('Sillón Uleno Derecho', new THREE.Vector3(10.32, 0, 0.99), -Math.PI / 2);
+            // 37: Mesa de centro Uleno
+            createUlenoCoffeeTable(new THREE.Vector3(9.42, 0, 1.38));
+            // 38..39: 2 Lámparas solares Liberian
+            createLiberianLamp('Lámpara Solar Liberian Alta (53 cm)', 0.53, 0.17, new THREE.Vector3(10.85, 0, 1.95));
+            createLiberianLamp('Lámpara Solar Liberian Baja (39 cm)', 0.39, 0.15, new THREE.Vector3(8.64, 0, 0.74));
+            // 40..41: IKEA NÄMMARÖ original + copia según tu diseño
+            createNammaroBoxScreen('IKEA NÄMMARÖ Caja+Pantalla (80×68×140)', new THREE.Vector3(3.44, 0, 2.44), Math.PI / 2, false);
+            createNammaroBoxScreen('IKEA NÄMMARÖ Caja+Pantalla (80×68×140) (Copia 1)', new THREE.Vector3(3.43, 0, 1.62), Math.PI / 2, true);
+            // 42: Aerotermia Daikin EPSK08AV3
+            createDaikinAerotermia(new THREE.Vector3(0.32, 0, 1.91)).rotation.y = Math.PI / 2;
+        }
+
+        // =========================================================================
+        // 7. CAPA PERSONAS (HOMBRE, MUJER, NIÑO) CON ASIENTO EXCLUSIVO Y SOLIDARIO
+        // =========================================================================
+        const PERSON_PALETTES = {
+            man: {
+                label: 'Hombre',
+                heights: [1.74, 1.78, 1.82, 1.86],
+                widths: [0.96, 1.02, 1.08],
+                skins: [0xf1c27d, 0xe0ac69, 0xc68642, 0xffdbac],
+                hairs: [0x1f1916, 0x4a3222, 0x7c5334, 0x9ca3af],
+                tops: [0x1e3a8a, 0x065f46, 0x334155, 0x991b1b, 0x78350f, 0xe2e8f0],
+                bottoms: [0x1e293b, 0x374151, 0x475569, 0xd6cfc2]
+            },
+            woman: {
+                label: 'Mujer',
+                heights: [1.62, 1.66, 1.70, 1.74],
+                widths: [0.88, 0.94, 1.0],
+                skins: [0xffdbac, 0xf1c27d, 0xe0ac69, 0xc68642],
+                hairs: [0x2c1b12, 0x5c3824, 0xb45309, 0xd97706],
+                tops: [0xbe185d, 0x047857, 0x4338ca, 0xb45309, 0xf8fafc, 0x0f766e],
+                bottoms: [0x1e293b, 0x334155, 0x64748b, 0xf1f5f9]
+            },
+            child: {
+                label: 'Niño',
+                heights: [1.12, 1.20, 1.28, 1.35],
+                widths: [0.84, 0.90, 0.95],
+                skins: [0xffdbac, 0xf1c27d, 0xe0ac69],
+                hairs: [0x2c1b12, 0x6b4423, 0xd97706],
+                tops: [0x0284c7, 0xea580c, 0x16a34a, 0x9333ea, 0xeab308],
+                bottoms: [0x1d4ed8, 0x334155, 0x475569]
+            }
+        };
+
+        function generatePersonTraits(gender, seedOffset = 0) {
+            const pal = PERSON_PALETTES[gender] || PERSON_PALETTES.man;
+            const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+            return {
+                gender,
+                height: pick(pal.heights),
+                widthScale: pick(pal.widths),
+                skin: pick(pal.skins),
+                hair: pick(pal.hairs),
+                top: pick(pal.tops),
+                bottom: pick(pal.bottoms),
+                longHair: gender === 'woman' ? Math.random() > 0.25 : Math.random() > 0.85,
+                armAngle: (Math.random() - 0.5) * 0.22 + seedOffset * 0.001
+            };
+        }
+
+        function setPersonPose(personGroup, seated, seatY = 0.43) {
+            const parts = personGroup.userData.bodyParts;
+            if (!parts) return;
+            const { hipY, thighLen, shinLen, torsoH, headR, legL, legR, shinL, shinR, torso, head, armL, armR } = parts;
+
+            if (seated) {
+                personGroup.userData.isSeated = true;
+                const seatedHipY = seatY + 0.06;
+                torso.position.y = seatedHipY + torsoH / 2;
+                head.position.y = seatedHipY + torsoH + headR * 1.15;
+
+                // Muslos horizontales hacia adelante (+Z)
+                [legL, legR].forEach(leg => {
+                    leg.position.y = seatedHipY;
+                    leg.position.z = thighLen * 0.45;
+                    leg.rotation.x = -Math.PI / 2;
+                });
+                // Pantorrillas verticales hacia abajo
+                [shinL, shinR].forEach(shin => {
+                    shin.position.y = seatedHipY - shinLen * 0.48;
+                    shin.position.z = thighLen * 0.88;
+                    shin.rotation.x = 0;
+                });
+                armL.position.y = seatedHipY + torsoH * 0.55;
+                armR.position.y = seatedHipY + torsoH * 0.55;
+                armL.rotation.x = -0.35;
+                armR.rotation.x = -0.35;
+            } else {
+                personGroup.userData.isSeated = false;
+                torso.position.y = hipY + torsoH / 2;
+                head.position.y = hipY + torsoH + headR * 1.15;
+
+                [legL, legR].forEach(leg => {
+                    leg.position.y = shinLen + thighLen / 2;
+                    leg.position.z = 0;
+                    leg.rotation.x = 0;
+                });
+                [shinL, shinR].forEach(shin => {
+                    shin.position.y = shinLen / 2;
+                    shin.position.z = 0;
+                    shin.rotation.x = 0;
+                });
+                armL.position.y = hipY + torsoH * 0.56;
+                armR.position.y = hipY + torsoH * 0.56;
+                armL.rotation.x = personGroup.userData.personTraits?.armAngle || 0;
+                armR.rotation.x = -(personGroup.userData.personTraits?.armAngle || 0);
+            }
+        }
+
+        function createPersonFigure(name, defaultPos, defaultRot = 0, traits = null) {
+            const t = traits || generatePersonTraits('man');
+            const group = new THREE.Group();
+            const H = t.height;
+            const W = 0.38 * t.widthScale;
+            const D = 0.24 * t.widthScale;
+
+            group.userData = {
+                name,
+                halfW: W / 2,
+                halfD: D / 2,
+                defaultPos: defaultPos.clone(),
+                defaultRot,
+                category: 'person',
+                isPerson: true,
+                isSeated: false,
+                seatedOn: null,
+                seatedSlotIdx: -1,
+                personTraits: t
+            };
+
+            const skinMat = new THREE.MeshStandardMaterial({ color: t.skin, roughness: 0.65 });
+            const hairMat = new THREE.MeshStandardMaterial({ color: t.hair, roughness: 0.8 });
+            const topMat = new THREE.MeshStandardMaterial({ color: t.top, roughness: 0.78 });
+            const botMat = new THREE.MeshStandardMaterial({ color: t.bottom, roughness: 0.82 });
+            const shoeMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.6 });
+
+            const hipY = H * 0.50;
+            const thighLen = hipY * 0.52;
+            const shinLen = hipY * 0.48;
+            const torsoH = H * 0.34;
+            const headR = H * 0.072;
+
+            // Torso redondeado
+            const torso = new THREE.Mesh(new THREE.CylinderGeometry(W * 0.44, W * 0.38, torsoH, 14), topMat);
+            torso.position.y = hipY + torsoH / 2;
+            torso.castShadow = true;
+            group.add(torso);
+
+            // Cabeza + Pelo
+            const head = new THREE.Mesh(new THREE.SphereGeometry(headR, 16, 14), skinMat);
+            head.position.y = hipY + torsoH + headR * 1.15;
+            head.castShadow = true;
+
+            const hairCap = new THREE.Mesh(new THREE.SphereGeometry(headR * 1.06, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+            hairCap.position.y = headR * 0.08;
+            head.add(hairCap);
+
+            if (t.longHair) {
+                const backHair = new THREE.Mesh(new THREE.BoxGeometry(headR * 1.85, headR * 2.2, headR * 0.85), hairMat);
+                backHair.position.set(0, -headR * 0.65, -headR * 0.55);
+                head.add(backHair);
+            }
+            group.add(head);
+
+            // Piernas articuladas (muslo + pantorrilla)
+            const legOffsetX = W * 0.21;
+            const legL = new THREE.Mesh(new THREE.CylinderGeometry(W * 0.16, W * 0.14, thighLen, 10), botMat);
+            legL.position.set(-legOffsetX, shinLen + thighLen / 2, 0);
+            legL.castShadow = true;
+
+            const legR = new THREE.Mesh(new THREE.CylinderGeometry(W * 0.16, W * 0.14, thighLen, 10), botMat);
+            legR.position.set(legOffsetX, shinLen + thighLen / 2, 0);
+            legR.castShadow = true;
+
+            const shinL = new THREE.Mesh(new THREE.CylinderGeometry(W * 0.13, W * 0.11, shinLen, 10), botMat);
+            shinL.position.set(-legOffsetX, shinLen / 2, 0);
+            shinL.castShadow = true;
+
+            const shinR = new THREE.Mesh(new THREE.CylinderGeometry(W * 0.13, W * 0.11, shinLen, 10), botMat);
+            shinR.position.set(legOffsetX, shinLen / 2, 0);
+            shinR.castShadow = true;
+
+            const shoeL = new THREE.Mesh(new THREE.BoxGeometry(W * 0.24, 0.05, 0.14), shoeMat);
+            shoeL.position.set(0, -shinLen / 2 + 0.025, 0.03);
+            shinL.add(shoeL);
+
+            const shoeR = new THREE.Mesh(new THREE.BoxGeometry(W * 0.24, 0.05, 0.14), shoeMat);
+            shoeR.position.set(0, -shinLen / 2 + 0.025, 0.03);
+            shinR.add(shoeR);
+
+            group.add(legL, legR, shinL, shinR);
+
+            // Brazos
+            const armLen = torsoH * 0.92;
+            const armL = new THREE.Mesh(new THREE.CylinderGeometry(W * 0.11, W * 0.09, armLen, 10), topMat);
+            armL.position.set(-W * 0.50, hipY + torsoH * 0.56, 0);
+            armL.rotation.z = 0.08;
+            armL.castShadow = true;
+
+            const armR = new THREE.Mesh(new THREE.CylinderGeometry(W * 0.11, W * 0.09, armLen, 10), topMat);
+            armR.position.set(W * 0.50, hipY + torsoH * 0.56, 0);
+            armR.rotation.z = -0.08;
+            armR.castShadow = true;
+
+            group.add(armL, armR);
+
+            group.userData.bodyParts = {
+                hipY, thighLen, shinLen, torsoH, headR,
+                legL, legR, shinL, shinR, torso, head, armL, armR
+            };
+
+            group.position.copy(defaultPos);
+            group.rotation.y = defaultRot;
+            peopleGroup.add(group);
+            draggableItems.push(group);
+            return group;
+        }
+
+        function trySnapPersonToSeat(personItem, targetX, targetZ) {
+            let bestSeat = null;
+            let bestDist = 0.56;
+
+            draggableItems.forEach(item => {
+                if (!item.visible || !item.userData.seatSlots) return;
+                item.updateMatrixWorld();
+                item.userData.seatSlots.forEach((slot, slotIdx) => {
+                    // Comprobar si esta plaza concreta ya está ocupada por otra persona
+                    const isOccupied = draggableItems.some(other =>
+                        other !== personItem &&
+                        other.visible &&
+                        other.userData.isPerson &&
+                        other.userData.isSeated &&
+                        other.userData.seatedOn === item &&
+                        other.userData.seatedSlotIdx === slotIdx
+                    );
+                    if (isOccupied) return;
+
+                    const worldSlot = new THREE.Vector3(slot.x, slot.y, slot.z).applyMatrix4(item.matrixWorld);
+                    const dist = Math.hypot(targetX - worldSlot.x, targetZ - worldSlot.z);
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        bestSeat = {
+                            item,
+                            slotIdx,
+                            x: worldSlot.x,
+                            z: worldSlot.z,
+                            rotY: item.rotation.y,
+                            seatY: slot.y
+                        };
+                    }
+                });
+            });
+
+            if (bestSeat) {
+                personItem.position.x = bestSeat.x;
+                personItem.position.z = bestSeat.z;
+                personItem.rotation.y = bestSeat.rotY;
+                personItem.userData.seatedOn = bestSeat.item;
+                personItem.userData.seatedSlotIdx = bestSeat.slotIdx;
+                setPersonPose(personItem, true, bestSeat.seatY);
+                return true;
+            } else if (personItem.userData.isSeated) {
+                personItem.userData.seatedOn = null;
+                personItem.userData.seatedSlotIdx = -1;
+                setPersonPose(personItem, false);
+            }
+            return false;
+        }
+
+        function syncSeatedPeopleForFurniture(furnitureItem) {
+            if (!furnitureItem || !furnitureItem.userData.seatSlots) return;
+            furnitureItem.updateMatrixWorld();
+            draggableItems.forEach(p => {
+                if (p.userData.isPerson && p.userData.isSeated && p.userData.seatedOn === furnitureItem) {
+                    const slot = furnitureItem.userData.seatSlots[p.userData.seatedSlotIdx] || furnitureItem.userData.seatSlots[0];
+                    if (slot) {
+                        const worldSlot = new THREE.Vector3(slot.x, slot.y, slot.z).applyMatrix4(furnitureItem.matrixWorld);
+                        p.position.x = worldSlot.x;
+                        p.position.z = worldSlot.z;
+                        p.rotation.y = furnitureItem.rotation.y;
+                    }
+                }
+            });
+        }
+
+        function attachTouchHitboxes() {
+            const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+            draggableItems.forEach(item => {
+                if (item.userData.hasTouchHitbox || item.userData.isRug) return;
+                const hw = Math.max(item.userData.halfW || 0.22, item.userData.isPerson ? 0.28 : 0.24);
+                const hd = Math.max(item.userData.halfD || 0.22, item.userData.isPerson ? 0.28 : 0.24);
+                const h = item.userData.isPerson ? 1.65 : 0.95;
+                const hitBox = new THREE.Mesh(new THREE.BoxGeometry(hw * 2.1, h, hd * 2.1), hitMat);
+                hitBox.position.y = h / 2;
+                item.add(hitBox);
+                item.userData.hasTouchHitbox = true;
+            });
+        }
+
+        function addPerson(gender) {
+            const pal = PERSON_PALETTES[gender] || PERSON_PALETTES.man;
+            const count = draggableItems.filter(it => it.userData.isPerson && it.userData.personTraits?.gender === gender).length;
+            const name = `${pal.label} ${count + 1}`;
+            const traits = generatePersonTraits(gender, count * 7 + (Date.now() % 31));
+            const offset = (count % 5) * 0.45;
+            const basePos = new THREE.Vector3(6.80 + offset, 0, 1.35);
+            const person = createPersonFigure(name, basePos, 0, traits);
+            attachTouchHitboxes();
+            expandedCategories.person = true;
+            rebuildLayerTree();
+            selectItem(person);
+            scheduleUrlSync();
+            showToast(`🧍 Añadido: ${name}`);
+        }
+
+        // =========================================================================
+        // 8. ILUMINACIÓN DÍA / NOCHE Y REGULADORES (LUZ NOCHE + TEMP. COLOR)
+        // =========================================================================
+        function kelvinToHex(k) {
+            // Interpolación cálida natural de 1900K (ámbar vela) a 3000K (blanco cálido)
+            const t = Math.max(0, Math.min(1, (k - 1900) / (3000 - 1900)));
+            const r = 255;
+            const g = Math.round(165 + t * 72); // 165 -> 237
+            const b = Math.round(75 + t * 130); // 75 -> 205
+            return (r << 16) | (g << 8) | b;
+        }
+
+        function applyNightLightSettings() {
+            const ambRatio = nightAmbientPercent / 100;
+            const colorHex = kelvinToHex(nightColorTempK);
+
+            if (currentLightingMode === 'night') {
+                scene.background = new THREE.Color(0x090f1d);
+                ambientLight.intensity = 0.03 + ambRatio * 0.24;
+                hemiLight.intensity = 0.04 + ambRatio * 0.22;
+                sunLight.intensity = 0.01 + ambRatio * 0.14;
+                fillLight.intensity = 0.01 + ambRatio * 0.08;
+                renderer.toneMappingExposure = 0.96;
+
+                nightLightsList.forEach(entry => {
+                    entry.light.color.setHex(colorHex);
+                    entry.light.intensity = entry.baseIntensity;
+                    entry.bulbMat.color.setHex(colorHex);
+                    entry.bulbMat.emissive.setHex(colorHex);
+                    entry.bulbMat.emissiveIntensity = 1.6;
+                });
+            } else {
+                scene.background = new THREE.Color(0xd9e6f7);
+                ambientLight.intensity = 0.46;
+                hemiLight.intensity = 0.42;
+                sunLight.intensity = 0.96;
+                fillLight.intensity = 0.22;
+                renderer.toneMappingExposure = 0.94;
+
+                nightLightsList.forEach(entry => {
+                    entry.light.intensity = 0.0;
+                    entry.bulbMat.emissiveIntensity = 0.25;
+                });
+            }
+        }
+
+        function setLightingMode(mode) {
+            currentLightingMode = mode;
+            const btnDay = document.getElementById('btn-mode-day');
+            const btnNight = document.getElementById('btn-mode-night');
+            const nightPanel = document.getElementById('night-controls-panel');
+
+            if (mode === 'night') {
+                btnNight.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-500 text-white shadow transition';
+                btnDay.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition';
+                nightPanel.classList.remove('hidden');
+            } else {
+                btnDay.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-500 text-slate-950 shadow transition';
+                btnNight.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition';
+                nightPanel.classList.add('hidden');
+            }
+            applyNightLightSettings();
+            scheduleUrlSync();
+        }
+
+        function updateNightAmbient(val) {
+            nightAmbientPercent = Number(val);
+            document.getElementById('night-ambient-val').textContent = `${nightAmbientPercent}%`;
+            applyNightLightSettings();
+            scheduleUrlSync();
+        }
+
+        function updateNightColorTemp(val) {
+            nightColorTempK = Number(val);
+            document.getElementById('night-temp-val').textContent = `${nightColorTempK}K`;
+            applyNightLightSettings();
+            scheduleUrlSync();
+        }
+
+        function setInteractionMode(mode) {
+            currentInteractionMode = mode;
+            const btnEdit = document.getElementById('btn-inter-edit');
+            const btnNav = document.getElementById('btn-inter-nav');
+
+            if (mode === 'navigate') {
+                btnNav.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 shadow transition';
+                btnEdit.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition';
+                isDragging = false;
+                activePointerId = null;
+                controls.enabled = true;
+                selectItem(null);
+                showToast('🧭 Modo Navegar: gira y haz zoom sin mover objetos');
+            } else {
+                btnEdit.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-sky-500 text-slate-950 shadow transition';
+                btnNav.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition';
+                showToast('🎯 Modo Mover: toca y arrastra elementos');
+            }
+        }
+
+        // =========================================================================
+        // 9. INTERFAZ COLAPSABLE, ÁRBOL DE CAPAS Y ETIQUETAS 3D
+        // =========================================================================
+        function toggleSidebar() {
+            const panel = document.getElementById('sidebar-panel');
+            const lbl = document.getElementById('toggle-sidebar-label');
+            const isHidden = panel.classList.contains('hidden');
+            if (isHidden) {
+                panel.classList.remove('hidden');
+                lbl.textContent = 'Ocultar';
+            } else {
+                panel.classList.add('hidden');
+                lbl.textContent = 'Panel';
+            }
+        }
+
+        function toggleAccordionSection(secId) {
+            const el = document.getElementById(secId);
+            const arrow = document.getElementById(`arrow-${secId}`);
+            if (!el) return;
+            const willOpen = el.classList.contains('hidden');
+            el.classList.toggle('hidden', !willOpen);
+            if (arrow) arrow.textContent = willOpen ? '▾' : '▸';
+        }
+
+        function toggleCategoryExpand(catKey) {
+            expandedCategories[catKey] = !expandedCategories[catKey];
+            rebuildLayerTree();
+        }
+
+        function toggleCategoryVisibility(catKey, checked) {
+            draggableItems.forEach(item => {
+                if (item.userData.category === catKey) {
+                    item.visible = checked;
+                }
+            });
+            rebuildLayerTree();
+            scheduleUrlSync();
+        }
+
+        function rebuildLayerTree() {
+            const container = document.getElementById('layer-tree-container');
+            if (!container) return;
+
+            const categories = [
+                { key: 'plant', label: '🌿 Plantas (Inventario Real)' },
+                { key: 'furniture', label: '🛋️ Muebles e Iluminación' },
+                { key: 'rug', label: '🧶 Alfombras' },
+                { key: 'person', label: '🧍 Personas' },
+                { key: 'tech', label: '❄️ Equipamiento Técnico' }
+            ];
+
+            container.innerHTML = '';
+            categories.forEach(cat => {
+                const items = draggableItems.filter(it => it.userData.category === cat.key);
+                const visibleCount = items.filter(it => it.visible).length;
+                const isExpanded = expandedCategories[cat.key];
+
+                const wrapper = document.createElement('div');
+                wrapper.className = 'bg-slate-900/60 border border-slate-700/70 rounded-xl overflow-hidden';
+
+                const header = document.createElement('div');
+                header.className = 'flex items-center justify-between px-2.5 py-1.5 hover:bg-white/5';
+
+                const leftBtn = document.createElement('button');
+                leftBtn.className = 'flex items-center gap-1.5 text-left flex-1 min-w-0';
+                leftBtn.onclick = () => toggleCategoryExpand(cat.key);
+                leftBtn.innerHTML = `
+                    <span class="text-[10px] text-slate-400">${isExpanded ? '▾' : '▸'}</span>
+                    <span class="text-[11px] font-semibold text-slate-100 truncate">${cat.label}</span>
+                    <span class="text-[10px] text-slate-400">(${visibleCount}/${items.length})</span>
+                `;
+
+                const chk = document.createElement('input');
+                chk.type = 'checkbox';
+                chk.className = 'rounded accent-emerald-500 cursor-pointer ml-2';
+                chk.checked = items.length > 0 && visibleCount === items.length;
+                chk.indeterminate = visibleCount > 0 && visibleCount < items.length;
+                chk.onchange = e => toggleCategoryVisibility(cat.key, e.target.checked);
+
+                header.append(leftBtn, chk);
+                wrapper.appendChild(header);
+
+                if (isExpanded && items.length > 0) {
+                    const list = document.createElement('div');
+                    list.className = 'px-2.5 pb-2 pt-1 space-y-1 max-h-36 overflow-y-auto custom-scroll border-t border-slate-800';
+                    items.forEach(item => {
+                        const row = document.createElement('div');
+                        row.className = 'flex items-center justify-between gap-1.5 text-[10px] text-slate-300';
+
+                        const nameBtn = document.createElement('button');
+                        nameBtn.className = 'truncate text-left hover:text-sky-300 flex-1';
+                        nameBtn.textContent = item.userData.name;
+                        nameBtn.onclick = () => selectItem(item);
+
+                        const itemChk = document.createElement('input');
+                        itemChk.type = 'checkbox';
+                        itemChk.checked = item.visible;
+                        itemChk.className = 'rounded accent-emerald-500 cursor-pointer';
+                        itemChk.onchange = e => {
+                            item.visible = e.target.checked;
+                            rebuildLayerTree();
+                            scheduleUrlSync();
+                        };
+
+                        row.append(nameBtn, itemChk);
+                        list.appendChild(row);
+                    });
+                    wrapper.appendChild(list);
+                }
+
+                container.appendChild(wrapper);
+            });
+        }
+
+        function toggleLabels(show) {
+            labelsVisible = show;
+            const overlay = document.getElementById('labels-overlay');
+            if (!show) overlay.innerHTML = '';
+        }
+
+        function updateLabelsProjection() {
+            const overlay = document.getElementById('labels-overlay');
+            if (!labelsVisible || !overlay) return;
+            overlay.innerHTML = '';
+            draggableItems.forEach(item => {
+                if (!item.visible || item.userData.isRug) return;
+                const pos = item.position.clone();
+                pos.y += item.userData.isPerson ? 1.75 : 0.95;
+                pos.project(camera);
+                if (pos.z > 1) return;
+                const x = (pos.x * 0.5 + 0.5) * window.innerWidth;
+                const y = (-(pos.y * 0.5) + 0.5) * window.innerHeight;
+                if (x < 0 || x > window.innerWidth || y < 0 || y > window.innerHeight) return;
+
+                const tag = document.createElement('div');
+                tag.className = 'label-3d';
+                tag.style.left = `${x}px`;
+                tag.style.top = `${y}px`;
+                tag.textContent = item.userData.name.split('(')[0].trim();
+                overlay.appendChild(tag);
+            });
+        }
+
+        function toggleMetricGrid(show) {
+            if (show) {
+                if (!metricGridHelper) {
+                    metricGridHelper = new THREE.GridHelper(13, 26, 0x38bdf8, 0x94a3b8);
+                    metricGridHelper.position.set(6.5, 0.006, 1.5);
+                    metricGridHelper.material.transparent = true;
+                    metricGridHelper.material.opacity = 0.35;
+                }
+                scene.add(metricGridHelper);
+            } else if (metricGridHelper) {
+                scene.remove(metricGridHelper);
+            }
+        }
+
+        // =========================================================================
+        // 10. INTERACCIÓN TÁCTIL / RATÓN, COLISIONES Y DUPLICADO
+        // =========================================================================
+        const raycaster = new THREE.Raycaster();
+        const pointerNDC = new THREE.Vector2();
+        const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+        const dragIntersection = new THREE.Vector3();
+        const dragOffset = new THREE.Vector3();
+
+        function showToast(msg) {
+            const banner = document.getElementById('toast-banner');
+            if (!banner) return;
+            banner.textContent = msg;
+            banner.style.opacity = '1';
+            clearTimeout(banner._hideTimer);
+            banner._hideTimer = setTimeout(() => {
+                banner.style.opacity = '0';
+            }, 2800);
+        }
+
+        function updatePointerNDC(e) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        }
+
+        function getDraggableRoot(obj) {
+            let curr = obj;
+            while (curr) {
+                if (draggableItems.includes(curr)) return curr;
+                curr = curr.parent;
+            }
+            return null;
+        }
+
+        function getOrientedExtents(item, rotY = item.rotation.y) {
+            const hw = item.userData.halfW || 0.20;
+            const hd = item.userData.halfD || 0.20;
+            const c = Math.abs(Math.cos(rotY));
+            const s = Math.abs(Math.sin(rotY));
+            return {
+                rx: hw * c + hd * s,
+                rz: hw * s + hd * c
+            };
+        }
+
+        function wouldCollide(movingItem, targetX, targetZ, targetRotY = movingItem.rotation.y) {
+            if (movingItem.userData.isRug) return false;
+            const extA = getOrientedExtents(movingItem, targetRotY);
+            const levelA = movingItem.position.y > 0.05 ? 'step' : 'floor';
+
+            for (let i = 0; i < draggableItems.length; i++) {
+                const other = draggableItems[i];
+                if (other === movingItem || !other.visible) continue;
+                if (other.userData.isRug) continue;
+                // Permitir acercar una persona al asiento donde va a sentarse, o mover un mueble con sus propias personas sentadas
+                if (movingItem.userData.isPerson && other.userData.seatSlots) continue;
+                if (other.userData.isPerson && other.userData.isSeated && other.userData.seatedOn === movingItem) continue;
+                if (other.userData.isPerson && movingItem.userData.seatSlots) continue;
+
+                const levelB = other.position.y > 0.05 ? 'step' : 'floor';
+                if (levelA !== levelB) continue;
+
+                const extB = getOrientedExtents(other);
+                const dx = Math.abs(targetX - other.position.x);
+                const dz = Math.abs(targetZ - other.position.z);
+                const minGap = 0.005;
+
+                if (dx < extA.rx + extB.rx + minGap && dz < extA.rz + extB.rz + minGap) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function updateSelectionUI() {
+            const nameEl = document.getElementById('selected-name');
+            const metricsEl = document.getElementById('selected-metrics');
+            const posEl = document.getElementById('metric-pos');
+            const clearEl = document.getElementById('metric-clearance');
+            const delBtn = document.getElementById('btn-delete-selected');
+
+            if (!selectedItem) {
+                if (nameEl) nameEl.textContent = 'Ninguno';
+                if (metricsEl) metricsEl.classList.add('hidden');
+                if (delBtn) delBtn.classList.add('hidden');
+                if (selectionRing) selectionRing.visible = false;
+                return;
+            }
+
+            if (nameEl) nameEl.textContent = selectedItem.userData.name;
+            if (metricsEl) metricsEl.classList.remove('hidden');
+            if (delBtn) {
+                if (selectedItem.userData.isClone || selectedItem.userData.isPerson) {
+                    delBtn.classList.remove('hidden');
+                } else {
+                    delBtn.classList.add('hidden');
+                }
+            }
+
+            const xCm = Math.round(selectedItem.position.x * 100);
+            const zCm = Math.round(selectedItem.position.z * 100);
+            const ext = getOrientedExtents(selectedItem);
+            const wallDistCm = Math.max(0, Math.round((selectedItem.position.z - ext.rz) * 100));
+
+            if (posEl) posEl.textContent = `Posición X: ${xCm} cm | Z: ${zCm} cm`;
+            if (clearEl) clearEl.textContent = `Distancia a fachada: ${wallDistCm} cm`;
+
+            if (selectionRing) {
+                const radius = Math.max(ext.rx, ext.rz) + 0.04;
+                selectionRing.scale.set(radius / 0.45, 1, radius / 0.45);
+                selectionRing.position.set(selectedItem.position.x, selectedItem.position.y + 0.012, selectedItem.position.z);
+                selectionRing.visible = true;
+            }
+        }
+
+        function selectItem(item) {
+            selectedItem = item;
+            if (item) {
+                const secSel = document.getElementById('sec-selected');
+                const arrowSel = document.getElementById('arrow-sec-selected');
+                if (secSel && secSel.classList.contains('hidden')) {
+                    secSel.classList.remove('hidden');
+                    if (arrowSel) arrowSel.textContent = '▾';
+                }
+            }
+            updateSelectionUI();
+        }
+
+        function rotateSelected(deg) {
+            if (!selectedItem) {
+                showToast('ℹ️ Selecciona primero un elemento para girarlo');
+                return;
+            }
+            const rad = THREE.MathUtils.degToRad(deg);
+            const nextRot = selectedItem.rotation.y + rad;
+            if (!wouldCollide(selectedItem, selectedItem.position.x, selectedItem.position.z, nextRot)) {
+                selectedItem.rotation.y = nextRot;
+                syncSeatedPeopleForFurniture(selectedItem);
+                updateSelectionUI();
+                scheduleUrlSync();
+            } else {
+                showToast('⚠️ Sin espacio suficiente para girar sin chocar');
+            }
+        }
+
+        function resetSelectedPosition() {
+            if (!selectedItem) return;
+            selectedItem.position.copy(selectedItem.userData.defaultPos);
+            selectedItem.rotation.y = selectedItem.userData.defaultRot || 0;
+            if (selectedItem.userData.isPerson) {
+                selectedItem.userData.seatedOn = null;
+                selectedItem.userData.seatedSlotIdx = -1;
+                setPersonPose(selectedItem, false);
+            } else {
+                syncSeatedPeopleForFurniture(selectedItem);
+            }
+            updateSelectionUI();
+            scheduleUrlSync();
+            showToast('↩️ Posición original restaurada');
+        }
+
+        function createCloneFromBase(sourceItem) {
+            const clone = sourceItem.clone();
+            clone.userData = {
+                ...sourceItem.userData,
+                baseId: undefined,
+                initialRot: undefined,
+                defaultPos: sourceItem.position.clone(),
+                defaultRot: sourceItem.rotation.y,
+                isClone: true,
+                hasTouchHitbox: false,
+                baseName: sourceItem.userData.baseName || sourceItem.userData.name
+            };
+            clone.traverse(node => {
+                if (node.isLight) {
+                    const newLight = node.clone();
+                    if (node.parent) {
+                        node.parent.add(newLight);
+                        node.parent.remove(node);
+                    }
+                }
+            });
+            return clone;
+        }
+
+        function duplicateSelected() {
+            if (!selectedItem) {
+                showToast('ℹ️ Selecciona primero el elemento que quieres duplicar');
+                return;
+            }
+            if (selectedItem.userData.isPerson && selectedItem.userData.personTraits) {
+                const gender = selectedItem.userData.personTraits.gender;
+                const pal = PERSON_PALETTES[gender] || PERSON_PALETTES.man;
+                const count = draggableItems.filter(it => it.userData.isPerson && it.userData.personTraits?.gender === gender).length;
+                const newName = `${pal.label} ${count + 1}`;
+                const traits = generatePersonTraits(gender, count * 11 + (Date.now() % 37));
+                const pos = selectedItem.position.clone();
+                pos.x = Math.min(TOTAL_LENGTH - 0.5, pos.x + 0.52);
+                const person = createPersonFigure(newName, pos, selectedItem.rotation.y, traits);
+                attachTouchHitboxes();
+                rebuildLayerTree();
+                selectItem(person);
+                scheduleUrlSync();
+                showToast(`🧍 Nueva persona única: ${newName}`);
+                return;
+            }
+
+            const baseName = selectedItem.userData.baseName || selectedItem.userData.name;
+            const copyCount = draggableItems.filter(it => (it.userData.baseName || it.userData.name) === baseName).length;
+            const clone = createCloneFromBase(selectedItem);
+            clone.userData.name = `${baseName} (Copia ${copyCount})`;
+
+            const offsets = [[0.55, 0], [-0.55, 0], [0, 0.55], [0, -0.55], [0.85, 0.35]];
+            let placed = false;
+            for (const [ox, oz] of offsets) {
+                const nx = Math.max(0.35, Math.min(TOTAL_LENGTH - 0.35, selectedItem.position.x + ox));
+                const nz = Math.max(0.35, Math.min(getOuterDepthAtX(nx) - 0.25, selectedItem.position.z + oz));
+                if (!wouldCollide(clone, nx, nz)) {
+                    clone.position.set(nx, selectedItem.position.y, nz);
+                    placed = true;
+                    break;
+                }
+            }
+            if (!placed) clone.position.x += 0.45;
+            clone.userData.defaultPos = clone.position.clone();
+
+            const targetGroup = selectedItem.parent || furnitureGroup;
+            targetGroup.add(clone);
+            draggableItems.push(clone);
+            attachTouchHitboxes();
+            rebuildLayerTree();
+            selectItem(clone);
+            scheduleUrlSync();
+            showToast(`📑 Duplicado: ${clone.userData.name}`);
+        }
+
+        function deleteSelected() {
+            if (!selectedItem || (!selectedItem.userData.isClone && !selectedItem.userData.isPerson)) return;
+            draggableItems.forEach(p => {
+                if (p.userData.isPerson && p.userData.seatedOn === selectedItem) {
+                    p.userData.seatedOn = null;
+                    p.userData.seatedSlotIdx = -1;
+                    setPersonPose(p, false);
+                }
+            });
+            const idx = draggableItems.indexOf(selectedItem);
+            if (idx !== -1) draggableItems.splice(idx, 1);
+            if (selectedItem.parent) selectedItem.parent.remove(selectedItem);
+            selectItem(null);
+            rebuildLayerTree();
+            scheduleUrlSync();
+            showToast('🗑️ Elemento eliminado');
+        }
+
+        function setupPointerEvents() {
+            const dom = renderer.domElement;
+            dom.style.touchAction = 'none';
+
+            const pickItemAtPointer = e => {
+                updatePointerNDC(e);
+                raycaster.setFromCamera(pointerNDC, camera);
+                const people = draggableItems.filter(it => it.visible && (!it.parent || it.parent.visible) && it.userData.isPerson);
+                const nonRugs = draggableItems.filter(it => it.visible && (!it.parent || it.parent.visible) && !it.userData.isRug && !it.userData.isPerson);
+                const rugs = draggableItems.filter(it => it.visible && (!it.parent || it.parent.visible) && it.userData.isRug);
+
+                // Priorizar siempre personas (especialmente cuando están sentadas en un sillón/sofá)
+                let hits = raycaster.intersectObjects(people, true);
+                if (hits.length === 0) {
+                    hits = raycaster.intersectObjects(nonRugs, true);
+                }
+                if (hits.length === 0) {
+                    hits = raycaster.intersectObjects(rugs, true);
+                }
+                return hits.length > 0 ? getDraggableRoot(hits[0].object) : null;
+            };
+
+            dom.addEventListener('pointerdown', e => {
+                if (currentInteractionMode === 'navigate') return;
+                if (e.button !== 0 && e.pointerType === 'mouse') return;
+                if (isDragging) return;
+                const root = pickItemAtPointer(e);
+                if (root) {
+                    selectItem(root);
+                    isDragging = true;
+                    activePointerId = e.pointerId;
+                    controls.enabled = false;
+                    try {
+                        dom.setPointerCapture(e.pointerId);
+                    } catch (err) {}
+                    dragPlane.constant = -root.position.y;
+                    if (raycaster.ray.intersectPlane(dragPlane, dragIntersection)) {
+                        dragOffset.subVectors(root.position, dragIntersection);
+                    } else {
+                        dragOffset.set(0, 0, 0);
+                    }
+                    e.preventDefault();
+                    e.stopPropagation();
+                    return;
+                }
+                selectItem(null);
+            }, { passive: false });
+
+            dom.addEventListener('pointermove', e => {
+                if (currentInteractionMode === 'navigate') return;
+                if (!isDragging || !selectedItem) return;
+                if (activePointerId !== null && e.pointerId !== activePointerId) return;
+                e.preventDefault();
+                updatePointerNDC(e);
+                raycaster.setFromCamera(pointerNDC, camera);
+                if (raycaster.ray.intersectPlane(dragPlane, dragIntersection)) {
+                    const ext = getOrientedExtents(selectedItem);
+                    const rawX = dragIntersection.x + dragOffset.x;
+                    const rawZ = dragIntersection.z + dragOffset.z;
+                    const clampedX = Math.max(ext.rx + 0.02, Math.min(TOTAL_LENGTH - ext.rx - 0.02, rawX));
+                    let clampedZ;
+
+                    if (selectedItem.position.y > 0.05) {
+                        const stepStart = getStepStartAtX(clampedX);
+                        const stepEnd = getOuterDepthAtX(clampedX);
+                        const minStepZ = Math.min(stepStart + 0.04, stepEnd - ext.rz - 0.02);
+                        const maxStepZ = Math.max(minStepZ, stepEnd - ext.rz - 0.02);
+                        clampedZ = Math.max(minStepZ, Math.min(maxStepZ, rawZ));
+                    } else {
+                        const maxFloorZ = getFloorDepthAtX(clampedX) - GUTTER_WIDTH - ext.rz;
+                        clampedZ = Math.max(ext.rz + 0.02, Math.min(maxFloorZ, rawZ));
+                    }
+
+                    if (selectedItem.userData.isPerson && trySnapPersonToSeat(selectedItem, clampedX, clampedZ)) {
+                        updateSelectionUI();
+                        return;
+                    }
+
+                    if (!wouldCollide(selectedItem, clampedX, clampedZ)) {
+                        selectedItem.position.x = clampedX;
+                        selectedItem.position.z = clampedZ;
+                    } else {
+                        const stepCount = 12;
+                        const startX = selectedItem.position.x;
+                        const startZ = selectedItem.position.z;
+                        for (let s = stepCount; s >= 1; s--) {
+                            const tryX = startX + ((clampedX - startX) * s) / stepCount;
+                            if (!wouldCollide(selectedItem, tryX, selectedItem.position.z)) {
+                                selectedItem.position.x = tryX;
+                                break;
+                            }
+                        }
+                        for (let s = stepCount; s >= 1; s--) {
+                            const tryZ = startZ + ((clampedZ - startZ) * s) / stepCount;
+                            if (!wouldCollide(selectedItem, selectedItem.position.x, tryZ)) {
+                                selectedItem.position.z = tryZ;
+                                break;
+                            }
+                        }
+                    }
+
+                    syncSeatedPeopleForFurniture(selectedItem);
+                    updateSelectionUI();
+                }
+            }, { passive: false });
+
+            const endDrag = e => {
+                if (activePointerId !== null && e && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+                if (isDragging) {
+                    isDragging = false;
+                    if (activePointerId !== null) {
+                        try {
+                            dom.releasePointerCapture(activePointerId);
+                        } catch (err) {}
+                    }
+                    activePointerId = null;
+                    controls.enabled = true;
+                    scheduleUrlSync();
+                }
+            };
+            dom.addEventListener('pointerup', endDrag);
+            dom.addEventListener('pointercancel', endDrag);
+        }
+
+        // =========================================================================
+        // 11. GUARDADO, CARGA Y ENLACES DIRECTOS COMPARTIBLES (1 CLIC, SIN PEGAR)
+        // =========================================================================
+        const STORAGE_KEY = 'terraza_at25_presets_v2';
+        const DIRECT_URL_STORAGE_KEY = 'terraza_at25_direct_url_v1';
+        const GENDER_LIST = ['man', 'woman', 'child'];
+        let _isApplyingState = false;
+        let _urlSyncTimer = null;
+
+        function registerInitialBaseItems() {
+            let nextBaseId = 0;
+            draggableItems.forEach(it => {
+                if (!it.userData.isClone && !it.userData.isPerson) {
+                    it.userData.baseId = nextBaseId++;
+                    it.userData.initialRot = it.rotation.y;
+                    it.userData.defaultRot = it.rotation.y;
+                }
+            });
+        }
+
+        function isGoogleSitesCodeSandbox() {
+            const host = (window.location.hostname || '').toLowerCase();
+            return (
+                host.endsWith('.googleusercontent.com') ||
+                host.endsWith('.gstatic.com') ||
+                window.location.protocol === 'about:' ||
+                window.location.origin === 'null'
+            );
+        }
+
+        function getSavedDirectUrl() {
+            if (DIRECT_SHARE_URL && DIRECT_SHARE_URL.trim()) {
+                return DIRECT_SHARE_URL.trim().split('?')[0].split('#')[0];
+            }
+            try {
+                const stored = (localStorage.getItem(DIRECT_URL_STORAGE_KEY) || '').trim();
+                if (stored) return stored.split('?')[0].split('#')[0];
+            } catch (e) {}
+            return '';
+        }
+
+        function saveCustomDirectUrl() {
+            const inp = document.getElementById('input-direct-base-url');
+            const raw = (inp ? inp.value : '').trim();
+            if (!raw || !/^https?:\/\//i.test(raw)) {
+                showToast('⚠️ Introduce una URL válida que empiece por https://');
+                return;
+            }
+            const clean = raw.split('?')[0].split('#')[0];
+            try {
+                localStorage.setItem(DIRECT_URL_STORAGE_KEY, clean);
+            } catch (e) {}
+            updateSandboxShareNotice();
+            showToast('✅ URL directa fijada: ya puedes pulsar "Copiar Link"');
+        }
+
+        function updateSandboxShareNotice() {
+            const warnEl = document.getElementById('sandbox-share-warning');
+            const inp = document.getElementById('input-direct-base-url');
+            if (!warnEl) return;
+            const saved = getSavedDirectUrl();
+            if (inp && saved && !inp.value) inp.value = saved;
+            if (isGoogleSitesCodeSandbox() && !saved) {
+                warnEl.classList.remove('hidden');
+            } else {
+                warnEl.classList.add('hidden');
+            }
+        }
+
+        function getShareBaseUrl() {
+            const explicit = getSavedDirectUrl();
+            if (explicit) return explicit;
+            if (!isGoogleSitesCodeSandbox() && /^https?:$/i.test(window.location.protocol)) {
+                return window.location.origin + window.location.pathname;
+            }
+            if (window.location.protocol === 'file:') {
+                return window.location.href.split('?')[0].split('#')[0];
+            }
+            return PUBLIC_SITE_URL;
+        }
+
+        function getTargetGroupForItem(src) {
+            if (src.userData.isRug) return rugsGroup;
+            if (src.userData.category === 'plant') return plantsGroup;
+            if (src.userData.category === 'tech') return techGroup;
+            return furnitureGroup;
+        }
+
+        function serializeCurrentLayout() {
+            const itemsData = [];
+            draggableItems.forEach((item, idx) => {
+                if (item.userData.isPerson) {
+                    itemsData.push({
+                        i: idx,
+                        c: 2,
+                        n: item.userData.name,
+                        t: item.userData.personTraits,
+                        s: item.userData.isSeated ? 1 : 0,
+                        x: Math.round(item.position.x * 100) / 100,
+                        y: Math.round(item.position.y * 100) / 100,
+                        z: Math.round(item.position.z * 100) / 100,
+                        r: Math.round(item.rotation.y * 1000) / 1000,
+                        v: item.visible ? 1 : 0
+                    });
+                } else if (item.userData.isClone) {
+                    itemsData.push({
+                        i: idx,
+                        c: 1,
+                        b: item.userData.baseName || item.userData.name,
+                        n: item.userData.name,
+                        x: Math.round(item.position.x * 100) / 100,
+                        y: Math.round(item.position.y * 100) / 100,
+                        z: Math.round(item.position.z * 100) / 100,
+                        r: Math.round(item.rotation.y * 1000) / 1000,
+                        v: item.visible ? 1 : 0
+                    });
+                } else {
+                    const dp = item.userData.defaultPos;
+                    const dr = item.userData.initialRot !== undefined ? item.userData.initialRot : (item.userData.defaultRot || 0);
+                    const moved = Math.abs(item.position.x - dp.x) > 0.005 ||
+                                  Math.abs(item.position.y - dp.y) > 0.005 ||
+                                  Math.abs(item.position.z - dp.z) > 0.005 ||
+                                  Math.abs(item.rotation.y - dr) > 0.005 ||
+                                  !item.visible;
+                    if (moved) {
+                        itemsData.push({
+                            i: idx,
+                            bId: item.userData.baseId,
+                            c: 0,
+                            x: Math.round(item.position.x * 100) / 100,
+                            y: Math.round(item.position.y * 100) / 100,
+                            z: Math.round(item.position.z * 100) / 100,
+                            r: Math.round(item.rotation.y * 1000) / 1000,
+                            v: item.visible ? 1 : 0
+                        });
+                    }
+                }
+            });
+
+            return {
+                l: currentLightingMode === 'night' ? 'n' : 'd',
+                k: nightColorTempK,
+                a: nightAmbientPercent,
+                d: itemsData
+            };
+        }
+
+        function serializeCompactV2() {
+            const movedBase = [];
+            const clones = [];
+            const people = [];
+
+            draggableItems.forEach(item => {
+                if (item.userData.isPerson && item.userData.personTraits) {
+                    const t = item.userData.personTraits;
+                    const gIdx = Math.max(0, GENDER_LIST.indexOf(t.gender));
+                    const pal = PERSON_PALETTES[GENDER_LIST[gIdx]] || PERSON_PALETTES.man;
+                    const encodePaletteColor = (arr, val) => {
+                        const idx = arr.indexOf(val);
+                        return idx >= 0 ? idx : val;
+                    };
+                    const defaultPrefix = `${pal.label} `;
+                    let nameTok = item.userData.name || 'Persona';
+                    if (nameTok.startsWith(defaultPrefix)) {
+                        const num = Number(nameTok.slice(defaultPrefix.length));
+                        if (Number.isInteger(num) && num > 0) nameTok = num;
+                    }
+                    people.push([
+                        nameTok,
+                        [
+                            gIdx,
+                            Math.round((t.height || 1.74) * 100),
+                            Math.round((t.widthScale || 1) * 100),
+                            encodePaletteColor(pal.skins, t.skin),
+                            encodePaletteColor(pal.hairs, t.hair),
+                            encodePaletteColor(pal.tops, t.top),
+                            encodePaletteColor(pal.bottoms, t.bottom),
+                            t.longHair ? 1 : 0,
+                            Math.round((t.armAngle || 0) * 1000)
+                        ],
+                        item.userData.isSeated ? 1 : 0,
+                        Math.round(item.position.x * 100),
+                        Math.round(item.position.y * 100),
+                        Math.round(item.position.z * 100),
+                        Math.round(item.rotation.y * 1000),
+                        item.visible ? 1 : 0
+                    ]);
+                } else if (item.userData.isClone) {
+                    const baseLabel = item.userData.baseName || item.userData.name;
+                    const src = draggableItems.find(
+                        it => !it.userData.isClone && !it.userData.isPerson && (it.userData.baseName || it.userData.name) === baseLabel
+                    );
+                    const srcRef = src && src.userData.baseId !== undefined ? src.userData.baseId : baseLabel;
+                    let copyTok = item.userData.name || '';
+                    const copyMatch = copyTok.match(/^(.*) \(Copia (\d+)\)$/);
+                    if (copyMatch && copyMatch[1] === baseLabel) {
+                        copyTok = Number(copyMatch[2]);
+                    }
+                    clones.push([
+                        srcRef,
+                        copyTok,
+                        Math.round(item.position.x * 100),
+                        Math.round(item.position.y * 100),
+                        Math.round(item.position.z * 100),
+                        Math.round(item.rotation.y * 1000),
+                        item.visible ? 1 : 0
+                    ]);
+                } else {
+                    const dp = item.userData.defaultPos;
+                    const dr = item.userData.initialRot !== undefined ? item.userData.initialRot : (item.userData.defaultRot || 0);
+                    const moved = Math.abs(item.position.x - dp.x) > 0.005 ||
+                                  Math.abs(item.position.y - dp.y) > 0.005 ||
+                                  Math.abs(item.position.z - dp.z) > 0.005 ||
+                                  Math.abs(item.rotation.y - dr) > 0.005 ||
+                                  !item.visible;
+                    if (moved) {
+                        movedBase.push([
+                            item.userData.baseId,
+                            Math.round(item.position.x * 100),
+                            Math.round(item.position.y * 100),
+                            Math.round(item.position.z * 100),
+                            Math.round(item.rotation.y * 1000),
+                            item.visible ? 1 : 0
+                        ]);
+                    }
+                }
+            });
+
+            return [
+                2,
+                currentLightingMode === 'night' ? 1 : 0,
+                nightColorTempK,
+                nightAmbientPercent,
+                movedBase,
+                clones,
+                people
+            ];
+        }
+
+        function expandCompactV2ToState(arr) {
+            if (!Array.isArray(arr) || arr[0] !== 2) return null;
+            const [, lightBit, kVal, aVal, movedBase = [], clones = [], people = []] = arr;
+            const d = [];
+
+            movedBase.forEach(m => {
+                d.push({
+                    c: 0,
+                    bId: m[0],
+                    x: m[1] / 100,
+                    y: m[2] / 100,
+                    z: m[3] / 100,
+                    r: m[4] / 1000,
+                    v: m[5]
+                });
+            });
+
+            clones.forEach(cl => {
+                d.push({
+                    c: 1,
+                    srcRef: cl[0],
+                    copyTok: cl[1],
+                    x: cl[2] / 100,
+                    y: cl[3] / 100,
+                    z: cl[4] / 100,
+                    r: cl[5] / 1000,
+                    v: cl[6]
+                });
+            });
+
+            people.forEach(p => {
+                const [nameTok, tr, seatedBit, xCm, yCm, zCm, rMilli, visBit] = p;
+                const gender = GENDER_LIST[tr[0]] || 'man';
+                const pal = PERSON_PALETTES[gender] || PERSON_PALETTES.man;
+                const decodePaletteColor = (paletteArr, val) =>
+                    typeof val === 'number' && val >= 0 && val < paletteArr.length ? paletteArr[val] : val;
+                const personName = typeof nameTok === 'number' ? `${pal.label} ${nameTok}` : (nameTok || pal.label);
+                d.push({
+                    c: 2,
+                    n: personName,
+                    t: {
+                        gender,
+                        height: tr[1] / 100,
+                        widthScale: tr[2] / 100,
+                        skin: decodePaletteColor(pal.skins, tr[3]),
+                        hair: decodePaletteColor(pal.hairs, tr[4]),
+                        top: decodePaletteColor(pal.tops, tr[5]),
+                        bottom: decodePaletteColor(pal.bottoms, tr[6]),
+                        longHair: !!tr[7],
+                        armAngle: (tr[8] || 0) / 1000
+                    },
+                    s: seatedBit ? 1 : 0,
+                    x: xCm / 100,
+                    y: yCm / 100,
+                    z: zCm / 100,
+                    r: rMilli / 1000,
+                    v: visBit
+                });
+            });
+
+            return {
+                l: lightBit ? 'n' : 'd',
+                k: typeof kVal === 'number' ? kVal : 2350,
+                a: typeof aVal === 'number' ? aVal : 18,
+                d
+            };
+        }
+
+        function applyLayoutState(rawState) {
+            const state = Array.isArray(rawState) ? expandCompactV2ToState(rawState) : rawState;
+            if (!state) return;
+
+            _isApplyingState = true;
+            try {
+                // Eliminar clones y personas previas antes de restaurar
+                for (let i = draggableItems.length - 1; i >= 0; i--) {
+                    const it = draggableItems[i];
+                    if (it.userData.isClone || it.userData.isPerson) {
+                        if (it.parent) it.parent.remove(it);
+                        draggableItems.splice(i, 1);
+                    } else {
+                        it.position.copy(it.userData.defaultPos);
+                        it.rotation.y = it.userData.initialRot !== undefined
+                            ? it.userData.initialRot
+                            : (it.userData.defaultRot || 0);
+                        it.visible = true;
+                    }
+                }
+
+                if (typeof state.a === 'number') {
+                    nightAmbientPercent = state.a;
+                    const sAmb = document.getElementById('slider-night-ambient');
+                    if (sAmb) sAmb.value = state.a;
+                    const vAmb = document.getElementById('night-ambient-val');
+                    if (vAmb) vAmb.textContent = `${state.a}%`;
+                }
+                if (typeof state.k === 'number') {
+                    nightColorTempK = state.k;
+                    const sTmp = document.getElementById('slider-night-temp');
+                    if (sTmp) sTmp.value = state.k;
+                    const vTmp = document.getElementById('night-temp-val');
+                    if (vTmp) vTmp.textContent = `${state.k}K`;
+                }
+                setLightingMode(state.l === 'n' ? 'night' : 'day');
+
+                if (Array.isArray(state.d)) {
+                    // 1º Restaurar elementos base y muebles/plantas clonados
+                    state.d.forEach(entry => {
+                        if (entry.c === 0) {
+                            const target = entry.bId !== undefined
+                                ? draggableItems.find(it => it.userData.baseId === entry.bId)
+                                : draggableItems[entry.i];
+                            if (target) {
+                                const nextY = (target.userData.defaultPos && target.userData.defaultPos.y === 0)
+                                    ? 0
+                                    : (entry.y !== undefined ? entry.y : target.position.y);
+                                target.position.set(entry.x, nextY, entry.z);
+                                target.rotation.y = entry.r || 0;
+                                target.visible = entry.v !== 0;
+                            }
+                        } else if (entry.c === 1) {
+                            const src = entry.srcRef !== undefined
+                                ? (typeof entry.srcRef === 'number'
+                                    ? draggableItems.find(it => it.userData.baseId === entry.srcRef)
+                                    : draggableItems.find(it => (it.userData.baseName || it.userData.name) === entry.srcRef))
+                                : draggableItems.find(it => (it.userData.baseName || it.userData.name) === entry.b);
+                            if (src) {
+                                const clone = createCloneFromBase(src);
+                                const baseLabel = src.userData.baseName || src.userData.name;
+                                if (entry.copyTok !== undefined) {
+                                    clone.userData.name = typeof entry.copyTok === 'number'
+                                        ? `${baseLabel} (Copia ${entry.copyTok})`
+                                        : (entry.copyTok || `${baseLabel} (Copia)`);
+                                } else {
+                                    clone.userData.name = entry.n || `${entry.b || baseLabel} (Copia)`;
+                                }
+                                clone.position.set(entry.x, entry.y !== undefined ? entry.y : src.position.y, entry.z);
+                                clone.rotation.y = entry.r || 0;
+                                clone.visible = entry.v !== 0;
+                                getTargetGroupForItem(src).add(clone);
+                                draggableItems.push(clone);
+                            }
+                        }
+                    });
+
+                    // Actualizar matrices de mundo antes de sentar personas en sofás/sillones movidos o girados
+                    scene.updateMatrixWorld(true);
+
+                    // 2º Restaurar personas y su asiento
+                    state.d.forEach(entry => {
+                        if (entry.c === 2 && entry.t) {
+                            const person = createPersonFigure(entry.n || 'Persona', new THREE.Vector3(entry.x, entry.y || 0, entry.z), entry.r || 0, entry.t);
+                            person.visible = entry.v !== 0;
+                            if (entry.s) {
+                                if (!trySnapPersonToSeat(person, entry.x, entry.z)) {
+                                    setPersonPose(person, true, 0.43);
+                                }
+                            }
+                        }
+                    });
+                }
+
+                attachTouchHitboxes();
+                rebuildLayerTree();
+                selectItem(null);
+            } finally {
+                _isApplyingState = false;
+            }
+            scheduleUrlSync();
+        }
+
+        function encodePayload(obj) {
+            const jsonStr = JSON.stringify(obj);
+            const bytes = new TextEncoder().encode(jsonStr);
+            let bin = '';
+            for (let i = 0; i < bytes.length; i++) {
+                bin += String.fromCharCode(bytes[i]);
+            }
+            return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+
+        function decodePayload(token) {
+            if (!token) return null;
+            try {
+                let clean = decodeURIComponent(token.trim()).replace(/-/g, '+').replace(/_/g, '/');
+                while (clean.length % 4 !== 0) clean += '=';
+                const bin = atob(clean);
+                const bytes = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) {
+                    bytes[i] = bin.charCodeAt(i);
+                }
+                const jsonStr = new TextDecoder().decode(bytes);
+                return JSON.parse(jsonStr);
+            } catch (e) {
+                try {
+                    const cleanLegacy = decodeURIComponent(token.trim());
+                    const jsonStr = decodeURIComponent(escape(atob(cleanLegacy)));
+                    return JSON.parse(jsonStr);
+                } catch (err) {
+                    return null;
+                }
+            }
+        }
+
+        function buildShareableUrl() {
+            const payload = encodePayload(serializeCompactV2());
+            const base = getShareBaseUrl();
+            if (payload.length <= 1800) {
+                const sep = base.includes('?') ? '&' : '?';
+                return `${base}${sep}c=${payload}`;
+            }
+            return `${base}#c=${payload}`;
+        }
+
+        function syncBrowserUrlState() {
+            if (_isApplyingState || isGoogleSitesCodeSandbox()) return;
+            if (!/^https?:$/i.test(window.location.protocol)) return;
+            try {
+                const payload = encodePayload(serializeCompactV2());
+                const base = window.location.pathname || '/';
+                const nextRel = payload.length <= 1800 ? `${base}?c=${payload}` : `${base}#c=${payload}`;
+                window.history.replaceState(null, '', nextRel);
+            } catch (e) {}
+        }
+
+        function scheduleUrlSync() {
+            if (_isApplyingState) return;
+            clearTimeout(_urlSyncTimer);
+            _urlSyncTimer = setTimeout(syncBrowserUrlState, 280);
+        }
+
+        function copyTextToClipboard(text) {
+            let copied = false;
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.top = '-9999px';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            ta.setSelectionRange(0, text.length);
+            try {
+                copied = document.execCommand('copy');
+            } catch (e) {
+                copied = false;
+            }
+            document.body.removeChild(ta);
+
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).catch(() => {});
+            }
+            return copied;
+        }
+
+        function revealSharePanelIfSandboxBlocked() {
+            if (isGoogleSitesCodeSandbox() && !getSavedDirectUrl()) {
+                const panel = document.getElementById('sidebar-panel');
+                if (panel && panel.classList.contains('hidden')) toggleSidebar();
+                const secShare = document.getElementById('sec-share');
+                if (secShare && secShare.classList.contains('hidden')) toggleAccordionSection('sec-share');
+                updateSandboxShareNotice();
+                return true;
+            }
+            return false;
+        }
+
+        function copyShareableLink() {
+            const url = buildShareableUrl();
+            const blockedInCodeEmbed = revealSharePanelIfSandboxBlocked();
+            const ok = copyTextToClipboard(url);
+
+            const manualBox = document.getElementById('manual-copy-box');
+            const manualInp = document.getElementById('input-generated-link');
+            if (manualInp) manualInp.value = url;
+
+            if (blockedInCodeEmbed) {
+                showToast('⚠️ Configura "Insertar → Con URL" en Google Sites para enlaces de 1 clic');
+                return;
+            }
+
+            if (ok) {
+                if (manualBox) manualBox.classList.add('hidden');
+                showToast('✅ Link directo copiado: mándalo y al abrirlo verán tu diseño al instante');
+            } else {
+                const panel = document.getElementById('sidebar-panel');
+                if (panel && panel.classList.contains('hidden')) toggleSidebar();
+                const secShare = document.getElementById('sec-share');
+                if (secShare && secShare.classList.contains('hidden')) toggleAccordionSection('sec-share');
+                if (manualBox) manualBox.classList.remove('hidden');
+                if (manualInp) manualInp.select();
+                showToast('🔗 Selecciona y copia el enlace mostrado en el panel');
+            }
+        }
+
+        function shareViaWhatsApp() {
+            if (revealSharePanelIfSandboxBlocked()) {
+                showToast('⚠️ Configura antes la URL directa para compartir por WhatsApp en 1 clic');
+                return;
+            }
+            const url = buildShareableUrl();
+            const text = `Mira esta propuesta para la terraza (puedes mover muebles y seguir editándola): ${url}`;
+            const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
+            window.open(waUrl, '_blank', 'noopener,noreferrer');
+        }
+
+        function togglePasteLinkBox() {
+            const box = document.getElementById('paste-link-box');
+            box.classList.toggle('hidden');
+            if (!box.classList.contains('hidden')) {
+                document.getElementById('input-paste-link').focus();
+            }
+        }
+
+        function extractCfgFromText(text) {
+            if (!text) return null;
+            const trimmed = text.trim();
+            const matchNew = trimmed.match(/[?#&]c=([A-Za-z0-9+/=%_-]+)/);
+            if (matchNew && matchNew[1]) return matchNew[1];
+            const matchLegacy = trimmed.match(/[?#&]?cfg=([A-Za-z0-9+/=%_-]+)/);
+            if (matchLegacy && matchLegacy[1]) return matchLegacy[1];
+            if (/^[A-Za-z0-9+/=%_-]{12,}$/.test(trimmed)) return trimmed;
+            return null;
+        }
+
+        function applyPastedLink() {
+            const raw = document.getElementById('input-paste-link').value;
+            const cfg = extractCfgFromText(raw);
+            const state = decodePayload(cfg);
+            if (state) {
+                applyLayoutState(state);
+                document.getElementById('paste-link-box').classList.add('hidden');
+                showToast('✅ Diseño cargado correctamente');
+            } else {
+                showToast('⚠️ Enlace o código no válido');
+            }
+        }
+
+        function loadFromUrlHash() {
+            const candidates = [window.location.search, window.location.hash, document.referrer];
+            for (const src of candidates) {
+                const cfg = extractCfgFromText(src);
+                if (cfg) {
+                    const state = decodePayload(cfg);
+                    if (state) {
+                        applyLayoutState(state);
+                        showToast('✅ Configuración compartida cargada');
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function getSavedPresets() {
+            try {
+                return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveCurrentPreset() {
+            const inp = document.getElementById('preset-name-input');
+            const name = (inp.value || '').trim() || `Propuesta ${getSavedPresets().length + 1}`;
+            const list = getSavedPresets();
+            list.push({ name, date: new Date().toLocaleDateString(), state: serializeCurrentLayout() });
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+            inp.value = '';
+            renderPresetsList();
+            showToast(`💾 Guardado: "${name}"`);
+        }
+
+        function renderPresetsList() {
+            const listEl = document.getElementById('saved-presets-list');
+            const badge = document.getElementById('presets-count-badge');
+            const list = getSavedPresets();
+            if (badge) badge.textContent = list.length;
+            if (!listEl) return;
+            listEl.innerHTML = '';
+
+            list.forEach((p, idx) => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between gap-1 bg-slate-900/80 px-2 py-1 rounded-lg border border-slate-700/70 text-[11px]';
+
+                const loadBtn = document.createElement('button');
+                loadBtn.className = 'text-left text-sky-300 hover:underline truncate flex-1';
+                loadBtn.textContent = `${p.name}`;
+                loadBtn.onclick = () => {
+                    applyLayoutState(p.state);
+                    showToast(`📂 Cargado: "${p.name}"`);
+                };
+
+                const delBtn = document.createElement('button');
+                delBtn.className = 'text-rose-400 hover:text-rose-300 px-1';
+                delBtn.textContent = '✕';
+                delBtn.onclick = () => {
+                    const updated = getSavedPresets();
+                    updated.splice(idx, 1);
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+                    renderPresetsList();
+                };
+
+                row.append(loadBtn, delBtn);
+                listEl.appendChild(row);
+            });
+        }
+
+        function downloadConfigFile() {
+            const dataStr = JSON.stringify(serializeCurrentLayout(), null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'terraza_at25_config.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function triggerImportFile() {
+            document.getElementById('import-json-file').click();
+        }
+
+        function handleImportFile(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => {
+                try {
+                    const state = JSON.parse(ev.target.result);
+                    applyLayoutState(state);
+                    showToast('📂 Archivo .JSON cargado');
+                } catch (err) {
+                    showToast('⚠️ Error al leer el archivo JSON');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // =========================================================================
+        // 12. ARRANQUE Y BUCLE DE RENDERIZADO
+        // =========================================================================
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            updateLabelsProjection();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('hashchange', () => {
+            loadFromUrlHash();
+        });
+        window.addEventListener('popstate', () => {
+            loadFromUrlHash();
+        });
+
+        window.onload = function () {
+            buildTerraceGeometry();
+            buildPlants();
+            buildFurniture();
+            registerInitialBaseItems();
+            attachTouchHitboxes();
+            rebuildLayerTree();
+            renderPresetsList();
+            updateSandboxShareNotice();
+            setupPointerEvents();
+            loadFromUrlHash();
+            if (window.innerWidth < 640) {
+                document.getElementById('sidebar-panel').classList.add('hidden');
+            }
+            animate();
+        };
+    </script>
+</body>
+</html>
